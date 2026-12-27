@@ -616,6 +616,8 @@ def feedback():
                     raise ValueError("A selected dish is not in the catalog")
                 legacy_mode = True
                 selected_slugs = [legacy[0]]
+        if not selected_slugs:
+            raise ValueError("At least one dish must be selected")
         if len(selected_slugs) != len(set(selected_slugs)):
             raise ValueError("A dish cannot be selected more than once")
         valid_slugs = {dish[0] for dish in MENU_DISHES}
