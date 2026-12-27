@@ -65,8 +65,8 @@ jobs:
           assert b'<html lang="en" dir="ltr">' in feedback[3], "English should be the default language"
           assert b'id="student-feedback-form"' in feedback[3], "student form missing"
           assert b'id="dish-list"' in feedback[3] and b'id="dish-search"' in feedback[3], "optional dish catalog or search missing"
-          assert b'name="portion_rating"' in feedback[3], "portion rating missing"
-          assert b"No dishes selected" in feedback[3], "dish selection should remain optional"
+          assert b'name="portion_rating"' not in feedback[3] and b'name="food_rating"' not in feedback[3], "legacy rating controls should be hidden"
+          assert b"Select at least one dish to continue" in feedback[3], "dish selection must be required"
           assert b'student-feedback.js' in feedback[3], "student interaction script missing"
           assert any(cookie.name == "dining_respondent" for cookie in jar), "anonymous browser cookie missing"
 
@@ -76,13 +76,11 @@ jobs:
           menu_data = json.loads(menu[3])
           assert menu_data.get("date") == today and menu_data.get("meal_type") == "lunch", "menu API returned wrong meal context"
           assert isinstance(menu_data.get("configured"), bool) and isinstance(menu_data.get("dishes"), list), "menu API response shape invalid"
-          catalog_match = re.search(rb'<script type="application/json" id="menu-catalog">(.*?)</script>', feedback[3], re.S)
-          assert catalog_match, "embedded master dish catalog missing"
-          catalog = json.loads(catalog_match.group(1))
-          assert [item.get("slug") for item in menu_data["dishes"]] == [item[0] for item in catalog], "API must return the full master catalog"
+          rendered_slugs = re.findall(rb'name="dish_slug" value="([^"]+)"', feedback[3])
+          assert [slug.decode("utf-8") for slug in rendered_slugs] == [item["slug"] for item in menu_data["dishes"]], "server-rendered form must include the complete master dish catalog"
           assert all(item.get("category") == "dish" for item in menu_data["dishes"]), "new catalog must not depend on main/side weekly categories"
           student_js = request("/static/student-feedback.js")
-          assert student_js[0] == 200 and b"updateCount" in student_js[3] and b"dish_rating_" in student_js[3], "optional dish selection script missing"
+          assert student_js[0] == 200 and b"updateCount" in student_js[3] and b"selectedBoxes" in student_js[3], "dish rating interaction script missing"
 
           csrf_match = re.search(rb'name="csrf_token" value="([^"]+)"', feedback[3])
           assert csrf_match, "feedback CSRF token missing"
@@ -93,7 +91,7 @@ jobs:
               return body
           hebrew = switch_language("he", csrf_match.group(1))
           assert b'<html lang="he" dir="rtl">' in hebrew, "Hebrew mode did not set RTL direction"
-          assert "איך הייתה הארוחה?".encode("utf-8") in hebrew, "Hebrew translation missing"
+          assert "דרגו את המנות של היום".encode("utf-8") in hebrew, "Hebrew dish-rating translation missing"
           hebrew_csrf = re.search(rb'name="csrf_token" value="([^"]+)"', hebrew)
           assert hebrew_csrf, "Hebrew CSRF token missing"
           english = switch_language("en", hebrew_csrf.group(1))
@@ -105,6 +103,6 @@ jobs:
               protected = request(path)
               assert protected[0] == 200 and protected[1].rstrip("/").endswith("/admin/login"), f"{label} is not protected (final HTTP {protected[0]} at {protected[1]})"
 
-          print("PASS: exact deployed commit, health/readiness, optional full dish catalog, dish search, EN/HE direction, and protected manager routes.")
+          print("PASS: exact deployed commit, health/readiness, server-rendered full dish catalog, dish-only form, search, EN/HE direction, and protected manager routes.")
           print("Read-only: no student feedback was submitted.")
           PY
