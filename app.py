@@ -250,10 +250,10 @@ class Feedback(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     meal_date = db.Column(db.Date, nullable=False, index=True)
     meal_type = db.Column(db.String(20), nullable=False, index=True)
-    food_rating = db.Column(db.Integer, nullable=False)
-    taste_rating = db.Column(db.Integer, nullable=False)
-    variety_rating = db.Column(db.Integer, nullable=False)
-    cleanliness_rating = db.Column(db.Integer, nullable=False)
+    food_rating = db.Column(db.Integer, nullable=True)
+    taste_rating = db.Column(db.Integer, nullable=True)
+    variety_rating = db.Column(db.Integer, nullable=True)
+    cleanliness_rating = db.Column(db.Integer, nullable=True)
     comments = db.Column(db.String(1200), nullable=False, default="")
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc), index=True)
 
@@ -600,7 +600,12 @@ def feedback():
         if len(comments) > 1000:
             raise ValueError("Comments are too long")
 
-        portion_value = rating("portion_rating")
+        legacy_fields = ("food_rating", "taste_rating", "variety_rating", "cleanliness_rating")
+        has_legacy_ratings = any(name in request.form for name in legacy_fields)
+        legacy_values = {name: rating(name) for name in legacy_fields} if has_legacy_ratings else {
+            "food_rating": None, "taste_rating": None, "variety_rating": None, "cleanliness_rating": None
+        }
+        portion_value = rating("portion_rating") if has_legacy_ratings else None
         selected_slugs = request.form.getlist("dish_slug")
         legacy_mode = False
         if not selected_slugs:
@@ -611,6 +616,8 @@ def feedback():
                     raise ValueError("A selected dish is not in the catalog")
                 legacy_mode = True
                 selected_slugs = [legacy[0]]
+        if not selected_slugs:
+            raise ValueError("At least one dish must be selected")
         if len(selected_slugs) != len(set(selected_slugs)):
             raise ValueError("A dish cannot be selected more than once")
         valid_slugs = {dish[0] for dish in MENU_DISHES}
@@ -645,15 +652,16 @@ def feedback():
         feedback_record = Feedback(
             meal_date=meal_date,
             meal_type=meal_type,
-            food_rating=rating("food_rating"),
-            taste_rating=rating("taste_rating"),
-            variety_rating=rating("variety_rating"),
-            cleanliness_rating=rating("cleanliness_rating"),
+            food_rating=legacy_values["food_rating"],
+            taste_rating=legacy_values["taste_rating"],
+            variety_rating=legacy_values["variety_rating"],
+            cleanliness_rating=legacy_values["cleanliness_rating"],
             comments=comments,
         )
         db.session.add(feedback_record)
         db.session.flush()
-        db.session.add(PortionRating(feedback_id=feedback_record.id, rating=portion_value))
+        if portion_value is not None:
+            db.session.add(PortionRating(feedback_id=feedback_record.id, rating=portion_value))
         for slug, category, value in dish_ratings:
             db.session.add(DishRating(feedback_id=feedback_record.id, dish_slug=slug, category=category, rating=value))
         db.session.commit()
@@ -1009,6 +1017,11 @@ if os.environ.get("DATABASE_URL"):
     with app.app_context():
         try:
             db.create_all()
+            # Preserve historical scores while allowing new dish-only feedback rows.
+            if db.engine.dialect.name == "postgresql":
+                for column in ("food_rating", "taste_rating", "variety_rating", "cleanliness_rating"):
+                    db.session.execute(text(f"ALTER TABLE feedback ALTER COLUMN {column} DROP NOT NULL"))
+                db.session.commit()
             if ADMIN_PASSWORD and not AdminUser.query.filter_by(username=ADMIN_USERNAME).first():
                 db.session.add(AdminUser(
                     username=ADMIN_USERNAME or "admin",

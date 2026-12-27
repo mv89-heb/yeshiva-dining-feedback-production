@@ -163,22 +163,36 @@ class AnonymousSubmissionLimitTests(unittest.TestCase):
             self.assertIn("Portion size: 2/5", saved.comments)
             self.assertIn("Dish feedback: שניצלים — 5/5", saved.comments)
 
-    def test_feedback_without_selected_dishes_is_accepted(self):
+    def test_dish_only_feedback_is_saved_without_aggregate_ratings(self):
+        from app import MENU_DISHES
+        slug = MENU_DISHES[0][0]
         response = self.client.post("/feedback", data={
             "meal_date": self.today,
             "meal_type": "lunch",
-            "food_rating": "4",
-            "taste_rating": "4",
-            "variety_rating": "3",
-            "cleanliness_rating": "5",
-            "portion_rating": "4",
-            "comments": "Overall meal feedback only.",
+            "dish_slug": slug,
+            "dish_rating_" + slug: "5",
         })
         self.assertEqual(response.status_code, 302)
         with app.app_context():
-            self.assertEqual(Feedback.query.count(), 1)
+            saved = Feedback.query.one()
+            self.assertIsNone(saved.food_rating)
+            self.assertIsNone(saved.taste_rating)
+            self.assertIsNone(saved.variety_rating)
+            self.assertIsNone(saved.cleanliness_rating)
+            self.assertEqual(saved.comments, "")
+            self.assertEqual(DishRating.query.one().rating, 5)
+            self.assertEqual(PortionRating.query.count(), 0)
+
+    def test_feedback_without_selected_dishes_is_rejected(self):
+        response = self.client.post("/feedback", data={
+            "meal_date": self.today,
+            "meal_type": "lunch",
+        })
+        self.assertEqual(response.status_code, 400)
+        with app.app_context():
+            self.assertEqual(Feedback.query.count(), 0)
             self.assertEqual(DishRating.query.count(), 0)
-            self.assertEqual(AnonymousSubmission.query.count(), 1)
+            self.assertEqual(AnonymousSubmission.query.count(), 0)
     def test_unknown_menu_dish_is_rejected_without_saving(self):
         response = self.client.post("/feedback", data={
             "meal_date": self.today,
