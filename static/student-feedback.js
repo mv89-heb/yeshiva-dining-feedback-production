@@ -8,9 +8,14 @@
   const submit=document.getElementById('submit-feedback');
   const catalog=JSON.parse(document.getElementById('menu-catalog').textContent||'[]');
   const lang=document.documentElement.lang==='he'?'he':'en';
+  const mealField=document.getElementById('meal_type');
+  if(mealField){
+    const hour=Number(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Jerusalem',hour:'2-digit',hourCycle:'h23'}).format(new Date()));
+    mealField.value=hour>=5&&hour<11?'breakfast':hour>=11&&hour<17?'lunch':'dinner';
+  }
   const words={
-    en:{rate:'Rate this dish',none:'No dishes selected — you can still send your feedback.',one:'1 dish selected.',many:n=>n+' dishes selected.',missing:'Please rate each dish you selected.'},
-    he:{rate:'דרגו את המנה',none:'לא נבחרו מנות — אפשר לשלוח משוב גם כך.',one:'נבחרה מנה אחת.',many:n=>'נבחרו '+n+' מנות.',missing:'יש לדרג כל מנה שבחרתם.'}
+    en:{rate:'Rate this dish',none:'Select at least one dish to continue.',one:'1 dish selected.',many:n=>n+' dishes selected.',missing:'Please rate each dish you selected.',required:'Select at least one dish before submitting.'},
+    he:{rate:'דרגו את המנה',none:'יש לבחור לפחות מנה אחת כדי להמשיך.',one:'נבחרה מנה אחת.',many:n=>'נבחרו '+n+' מנות.',missing:'יש לדרג כל מנה שבחרתם.',required:'יש לבחור לפחות מנה אחת לפני השליחה.'}
   };
   function updateCount(){
     const selected=list.querySelectorAll('input[name="dish_slug"]:checked').length;
@@ -75,6 +80,12 @@
   });
   form.addEventListener('submit',event=>{
     const selected=Array.from(list.querySelectorAll('input[name="dish_slug"]:checked'));
+    if(selected.length===0){
+      event.preventDefault();
+      count.textContent=words[lang].required;
+      search.focus();
+      return;
+    }
     const missing=selected.find(checkbox=>!form.querySelector('input[name="dish_rating_'+CSS.escape(checkbox.value)+'"]:checked'));
     if(missing){
       event.preventDefault();
