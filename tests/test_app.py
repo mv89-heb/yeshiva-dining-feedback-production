@@ -163,6 +163,26 @@ class AnonymousSubmissionLimitTests(unittest.TestCase):
             self.assertIn("Portion size: 2/5", saved.comments)
             self.assertIn("Dish feedback: שניצלים — 5/5", saved.comments)
 
+    def test_dish_only_feedback_is_saved_without_aggregate_ratings(self):
+        from app import MENU_DISHES
+        slug = MENU_DISHES[0][0]
+        response = self.client.post("/feedback", data={
+            "meal_date": self.today,
+            "meal_type": "lunch",
+            "dish_slug": slug,
+            "dish_rating_" + slug: "5",
+        })
+        self.assertEqual(response.status_code, 302)
+        with app.app_context():
+            saved = Feedback.query.one()
+            self.assertIsNone(saved.food_rating)
+            self.assertIsNone(saved.taste_rating)
+            self.assertIsNone(saved.variety_rating)
+            self.assertIsNone(saved.cleanliness_rating)
+            self.assertEqual(saved.comments, "")
+            self.assertEqual(DishRating.query.one().rating, 5)
+            self.assertEqual(PortionRating.query.count(), 0)
+
     def test_feedback_without_selected_dishes_is_accepted(self):
         response = self.client.post("/feedback", data={
             "meal_date": self.today,
