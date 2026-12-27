@@ -666,9 +666,21 @@ def feedback():
             db.session.add(DishRating(feedback_id=feedback_record.id, dish_slug=slug, category=category, rating=value))
         db.session.commit()
         return redirect(url_for("feedback_thanks"))
-    except (ValueError, TypeError):
+    except (ValueError, TypeError) as exc:
         db.session.rollback()
-        flash(translate("Please complete all ratings and choose a valid meal date.", "יש למלא את כל הדירוגים ולבחור תאריך ארוחה תקין."), "error")
+        reason = str(exc)
+        app.logger.warning("Feedback validation failed: %s", reason)
+        if reason == "At least one dish must be selected":
+            message = translate("Select at least one dish before submitting.", "יש לבחור לפחות מנה אחת לפני השליחה.")
+        elif reason.startswith("invalid literal") or "Ratings must be between" in reason:
+            message = translate("Rate every selected dish from 1 to 5 before submitting.", "יש לדרג כל מנה שנבחרה בציון שבין 1 ל־5 לפני השליחה.")
+        elif reason == "Feedback is accepted only for today's meals.":
+            message = translate("This form is for today's meals only. Refresh the page and try again.", "הטופס מיועד לארוחות של היום בלבד. רעננו את הדף ונסו שוב.")
+        elif reason == "Invalid meal type":
+            message = translate("The meal could not be identified. Refresh the page and try again.", "לא הצלחנו לזהות את הארוחה. רעננו את הדף ונסו שוב.")
+        else:
+            message = translate("Please check the selected dishes and ratings, then try again.", "בדקו את המנות והדירוגים שבחרתם ונסו שוב.")
+        flash(message, "error")
         return render_template("feedback.html"), 400
     except IntegrityError:
         db.session.rollback()
