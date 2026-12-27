@@ -193,6 +193,21 @@ class AnonymousSubmissionLimitTests(unittest.TestCase):
             self.assertEqual(Feedback.query.count(), 0)
             self.assertEqual(DishRating.query.count(), 0)
             self.assertEqual(AnonymousSubmission.query.count(), 0)
+
+    def test_selected_dish_without_rating_is_rejected_with_clear_message(self):
+        from app import MENU_DISHES
+        slug = MENU_DISHES[0][0]
+        response = self.client.post("/feedback", data={
+            "meal_date": self.today,
+            "meal_type": "lunch",
+            "dish_slug": slug,
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(b"Rate every selected dish", response.data)
+        with app.app_context():
+            self.assertEqual(Feedback.query.count(), 0)
+            self.assertEqual(DishRating.query.count(), 0)
+            self.assertEqual(AnonymousSubmission.query.count(), 0)
     def test_unknown_menu_dish_is_rejected_without_saving(self):
         response = self.client.post("/feedback", data={
             "meal_date": self.today,
@@ -371,6 +386,8 @@ class AnonymousSubmissionLimitTests(unittest.TestCase):
                     self.assertIn(b"emoji-rating", response.data)
                     self.assertIn(b'id="dish-list"', response.data)
                     self.assertIn(b'id="dish-search"', response.data)
+                    self.assertIn(b'name="dish_slug"', response.data)
+                    self.assertIn(b'name="dish_rating_thai-meat-noodles"', response.data)
                     self.assertNotIn(b'weekly menu', response.data.lower())
                     self.assertIn(b"student-feedback.js", response.data)
                     self.assertIn(b"meal_type", response.data)
