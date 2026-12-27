@@ -17,8 +17,28 @@
     <label class="dish-search-label" for="dish-search">{{ "Find a dish" if not is_hebrew else "חיפוש מנה" }}</label>
     <input id="dish-search" class="dish-search" type="search" autocomplete="off" placeholder="{{ 'Search the dish list…' if not is_hebrew else 'חיפוש ברשימת המנות…' }}">
     <p class="dish-hint" id="selected-dish-count" role="status" aria-live="polite">{{ "Select at least one dish to continue." if not is_hebrew else "יש לבחור לפחות מנה אחת כדי להמשיך." }}</p>
-    <div id="dish-list" class="dish-list"></div>
-    <script type="application/json" id="menu-catalog">{{ menu_dishes|tojson }}</script>
+    <div id="dish-list" class="dish-list">
+      {% for dish in menu_dishes %}
+      <article class="dish-item">
+        <label class="dish-item-choice">
+          <input type="checkbox" name="dish_slug" value="{{ dish[0] }}">
+          <span>{{ dish[1] if is_hebrew else dish[2] }}</span>
+        </label>
+        <fieldset class="dish-item-rating">
+          <legend>{{ "דרגו את המנה" if is_hebrew else "Rate this dish" }}</legend>
+          <div class="dish-stars">
+            {% for value in range(1, 6) %}
+            <label>
+              <input type="radio" name="dish_rating_{{ dish[0] }}" value="{{ value }}">
+              <span aria-hidden="true">★</span>
+              <small>{{ value }}</small>
+            </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+      </article>
+      {% endfor %}
+    </div>
     <p class="dish-hint">{{ "Your dish ratings are visible to the management team only." if not is_hebrew else "דירוגי המנות גלויים להנהלה בלבד." }}</p>
   </section>
   <div class="submit-sticky"><div class="privacy-note"><span aria-hidden="true">🔒</span><span>{{ "Anonymous · one response per meal on this browser" if not is_hebrew else "אנונימי · משוב אחד לכל ארוחה בדפדפן הזה" }}</span></div><button class="btn submit-btn" id="submit-feedback" type="submit"><span>{{ "Submit dish ratings" if not is_hebrew else "שליחת דירוגי המנות" }}</span><span aria-hidden="true">↗</span></button></div>
