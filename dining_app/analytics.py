@@ -1,0 +1,351 @@
+"""Dashboard analytics, trend calculation, filtering, pagination, and CSV export."""
+import csv
+import io
+import math
+from collections import Counter
+from datetime import datetime, timedelta
+
+from flask import abort, request, session
+from sqlalchemy import func
+
+from dining_app.catalog import DIET_TYPES, DISH_REASON_MAP
+from dining_app.i18n import current_israel_now, format_israel_datetime, translate
+from dining_app.models import DishRating, Feedback, PortionRating, db, get_all_dish_labels
+from dining_app.security import csv_safe_cell
+
+RECENT_PER_PAGE = 25
+
+
+def parse_dashboard_filters():
+    date_from_raw = request.args.get("date_from", "").strip()
+    date_to_raw = request.args.get("date_to", "").strip()
+    meal_filter = request.args.get("meal_type", "").strip().lower()
+    dish_filter = request.args.get("dish_slug", "").strip()
+    sort_by = request.args.get("sort", "avg_desc").strip().lower()
+    show_legacy = request.args.get("show_legacy", "") == "1"
+
+    try:
+        date_from = datetime.strptime(date_from_raw, "%Y-%m-%d").date() if date_from_raw else None
+        date_to = datetime.strptime(date_to_raw, "%Y-%m-%d").date() if date_to_raw else None
+    except ValueError:
+        abort(400, description="Invalid dashboard date filter.")
+    if date_from and date_to and date_from > date_to:
+        abort(400, description="The start date must not be after the end date.")
+    if meal_filter not in {"", "breakfast", "lunch", "dinner"}:
+        abort(400, description="Invalid meal filter.")
+    if sort_by not in {"avg_desc", "avg_asc", "count_desc"}:
+        sort_by = "avg_desc"
+
+    try:
+        page = max(1, int(request.args.get("page", "1")))
+    except ValueError:
+        page = 1
+
+    return {
+        "date_from_raw": date_from_raw,
+        "date_to_raw": date_to_raw,
+        "date_from": date_from,
+        "date_to": date_to,
+        "meal_filter": meal_filter,
+        "dish_filter": dish_filter,
+        "sort_by": sort_by,
+        "show_legacy": show_legacy,
+        "page": page,
+    }
+
+
+def _apply_feedback_filters(query, filters):
+    if filters["date_from"]:
+        query = query.filter(Feedback.meal_date >= filters["date_from"])
+    if filters["date_to"]:
+        query = query.filter(Feedback.meal_date <= filters["date_to"])
+    if filters["meal_filter"]:
+        query = query.filter(Feedback.meal_type == filters["meal_filter"])
+    if filters["dish_filter"]:
+        query = query.filter(
+            Feedback.id.in_(
+                db.session.query(DishRating.feedback_id).filter(DishRating.dish_slug == filters["dish_filter"])
+            )
+        )
+    return query
+
+
+def _format_reason_label(code, is_he):
+    pair = DISH_REASON_MAP.get(code)
+    if not pair:
+        return code
+    return pair[1] if is_he else pair[0]
+
+
+def _format_dish_reasons(reason_tags_str, is_he):
+    if not reason_tags_str:
+        return []
+    return [_format_reason_label(code, is_he) for code in reason_tags_str.split(",") if code]
+
+
+def compute_dashboard_analytics(filters):
+    """Compute filtered overview metrics, dish insights, 7-day trends, and paginated submissions."""
+    is_he = session.get("language", "en") == "he"
+    dish_labels = get_all_dish_labels()
+    feedback_query = _apply_feedback_filters(Feedback.query, filters)
+    total = feedback_query.count()
+
+    # Filtered DishRating query (joined to Feedback for date/meal filters)
+    dish_base = db.session.query(DishRating).join(Feedback, Feedback.id == DishRating.feedback_id)
+    if filters["date_from"]:
+        dish_base = dish_base.filter(Feedback.meal_date >= filters["date_from"])
+    if filters["date_to"]:
+        dish_base = dish_base.filter(Feedback.meal_date <= filters["date_to"])
+    if filters["meal_filter"]:
+        dish_base = dish_base.filter(Feedback.meal_type == filters["meal_filter"])
+    if filters["dish_filter"]:
+        dish_base = dish_base.filter(DishRating.dish_slug == filters["dish_filter"])
+
+    dish_rating_count, dish_rating_avg = dish_base.with_entities(
+        func.count(DishRating.id),
+        func.avg(DishRating.rating),
+    ).one()
+
+    averages = {
+        translate("Food quality", "איכות האוכל"): feedback_query.with_entities(func.avg(Feedback.food_rating)).scalar(),
+        translate("Taste", "טעם"): feedback_query.with_entities(func.avg(Feedback.taste_rating)).scalar(),
+        translate("Variety", "מגוון"): feedback_query.with_entities(func.avg(Feedback.variety_rating)).scalar(),
+        translate("Cleanliness", "ניקיון"): feedback_query.with_entities(func.avg(Feedback.cleanliness_rating)).scalar(),
+    }
+    portion_query = db.session.query(func.avg(PortionRating.rating)).join(
+        Feedback, Feedback.id == PortionRating.feedback_id
+    )
+    if filters["date_from"]:
+        portion_query = portion_query.filter(Feedback.meal_date >= filters["date_from"])
+    if filters["date_to"]:
+        portion_query = portion_query.filter(Feedback.meal_date <= filters["date_to"])
+    if filters["meal_filter"]:
+        portion_query = portion_query.filter(Feedback.meal_type == filters["meal_filter"])
+    if filters["dish_filter"]:
+        portion_query = portion_query.filter(
+            Feedback.id.in_(
+                db.session.query(DishRating.feedback_id).filter(DishRating.dish_slug == filters["dish_filter"])
+            )
+        )
+    averages[translate("Portion size", "כמות וגודל המנות")] = portion_query.scalar()
+
+    # Aggregate dish stats & reason tag counts
+    dish_stats = (
+        dish_base.with_entities(
+            DishRating.dish_slug,
+            func.avg(DishRating.rating),
+            func.count(DishRating.id),
+        )
+        .group_by(DishRating.dish_slug)
+        .all()
+    )
+
+    reason_counters = {}
+    for slug, reason_tags in dish_base.filter(DishRating.reason_tags != "").with_entities(
+        DishRating.dish_slug, DishRating.reason_tags
+    ).all():
+        counter = reason_counters.setdefault(slug, Counter())
+        for code in reason_tags.split(","):
+            if code in DISH_REASON_MAP:
+                counter[code] += 1
+
+    dish_results = []
+    for slug, average, count in dish_stats:
+        he_name, en_name, diet_type = dish_labels.get(slug, (slug, slug, "meat"))
+        diet_pair = DIET_TYPES.get(diet_type, ("Meat", "בשרי"))
+        top_reasons = [
+            f"{_format_reason_label(code, is_he)} ({n})"
+            for code, n in reason_counters.get(slug, Counter()).most_common(3)
+        ]
+        dish_results.append({
+            "slug": slug,
+            "name": he_name if is_he else en_name,
+            "diet_type": diet_type,
+            "diet_label": diet_pair[1] if is_he else diet_pair[0],
+            "average": float(average),
+            "pct": max(0, min(100, int(round((float(average) / 5.0) * 100)))),
+            "count": int(count),
+            "top_reasons": ", ".join(top_reasons),
+        })
+
+    if filters["sort_by"] == "avg_asc":
+        dish_results.sort(key=lambda item: (item["average"], -item["count"]))
+    elif filters["sort_by"] == "count_desc":
+        dish_results.sort(key=lambda item: (-item["count"], -item["average"]))
+    else:
+        dish_results.sort(key=lambda item: (-item["average"], -item["count"]))
+
+    # Actionable insights: Top dishes & Needs attention (prefer >=2 responses to avoid 1-vote noise)
+    qualified = [item for item in dish_results if item["count"] >= 2]
+    pool = qualified if qualified else dish_results
+    top_dishes = sorted(pool, key=lambda item: (-item["average"], -item["count"]))[:3]
+    attention_candidates = [item for item in pool if item["average"] <= 3.5]
+    attention_dishes = sorted(attention_candidates, key=lambda item: (item["average"], -item["count"]))[:3]
+
+    # 7-day trend (always anchored to Israel today, honoring optional meal/dish filters)
+    today = current_israel_now().date()
+    start_7d = today - timedelta(days=6)
+    prev_7d_start = today - timedelta(days=13)
+    prev_7d_end = today - timedelta(days=7)
+
+    trend_query = db.session.query(
+        Feedback.meal_date,
+        func.avg(DishRating.rating),
+        func.count(DishRating.id),
+    ).join(Feedback, Feedback.id == DishRating.feedback_id).filter(
+        Feedback.meal_date >= start_7d,
+        Feedback.meal_date <= today,
+    )
+    if filters["meal_filter"]:
+        trend_query = trend_query.filter(Feedback.meal_type == filters["meal_filter"])
+    if filters["dish_filter"]:
+        trend_query = trend_query.filter(DishRating.dish_slug == filters["dish_filter"])
+    by_day = {
+        day: (float(avg), int(cnt))
+        for day, avg, cnt in trend_query.group_by(Feedback.meal_date).all()
+    }
+    trend_days = []
+    for offset in range(7):
+        day = start_7d + timedelta(days=offset)
+        avg, cnt = by_day.get(day, (None, 0))
+        trend_days.append({
+            "date": day.isoformat(),
+            "label": day.strftime("%d/%m"),
+            "average": avg,
+            "count": cnt,
+            "pct": int(round((avg / 5.0) * 100)) if avg is not None else 0,
+        })
+
+    def _window_avg(d_start, d_end):
+        q = db.session.query(func.avg(DishRating.rating)).join(
+            Feedback, Feedback.id == DishRating.feedback_id
+        ).filter(Feedback.meal_date >= d_start, Feedback.meal_date <= d_end)
+        if filters["meal_filter"]:
+            q = q.filter(Feedback.meal_type == filters["meal_filter"])
+        if filters["dish_filter"]:
+            q = q.filter(DishRating.dish_slug == filters["dish_filter"])
+        val = q.scalar()
+        return float(val) if val is not None else None
+
+    current_7d_avg = _window_avg(start_7d, today)
+    prev_7d_avg = _window_avg(prev_7d_start, prev_7d_end)
+    trend_delta = (
+        round(current_7d_avg - prev_7d_avg, 2)
+        if current_7d_avg is not None and prev_7d_avg is not None
+        else None
+    )
+
+    # Paginated recent feedback
+    total_pages = max(1, math.ceil(total / RECENT_PER_PAGE)) if total else 1
+    page = min(filters["page"], total_pages)
+    recent = (
+        feedback_query.order_by(Feedback.created_at.desc())
+        .offset((page - 1) * RECENT_PER_PAGE)
+        .limit(RECENT_PER_PAGE)
+        .all()
+    )
+
+    feedback_ids = [item.id for item in recent]
+    recent_portions = {}
+    recent_dishes = {}
+    recent_times = {item.id: format_israel_datetime(item.created_at) for item in recent}
+    if feedback_ids:
+        portion_rows = PortionRating.query.filter(PortionRating.feedback_id.in_(feedback_ids)).all()
+        recent_portions = {row.feedback_id: row.rating for row in portion_rows}
+        dish_rows = DishRating.query.filter(DishRating.feedback_id.in_(feedback_ids)).all()
+        for row in dish_rows:
+            he_name, en_name, _diet = dish_labels.get(row.dish_slug, (row.dish_slug, row.dish_slug, "meat"))
+            label = he_name if is_he else en_name
+            reasons = _format_dish_reasons(row.reason_tags, is_he)
+            suffix = f" · {', '.join(reasons)}" if reasons else ""
+            recent_dishes.setdefault(row.feedback_id, []).append(f"{label} ({row.rating}/5{suffix})")
+        recent_dishes = {key: ", ".join(values) for key, values in recent_dishes.items()}
+
+    has_legacy_rows = any(
+        item.food_rating is not None
+        or item.taste_rating is not None
+        or item.variety_rating is not None
+        or item.cleanliness_rating is not None
+        or item.id in recent_portions
+        for item in recent
+    )
+
+    return {
+        "total": total,
+        "averages": averages,
+        "dish_rating_count": int(dish_rating_count or 0),
+        "dish_rating_avg": float(dish_rating_avg) if dish_rating_avg is not None else None,
+        "dish_results": dish_results,
+        "top_dishes": top_dishes,
+        "attention_dishes": attention_dishes,
+        "trend_days": trend_days,
+        "trend_delta": trend_delta,
+        "recent": recent,
+        "recent_portions": recent_portions,
+        "recent_dishes": recent_dishes,
+        "recent_times": recent_times,
+        "has_legacy_rows": has_legacy_rows,
+        "page": page,
+        "total_pages": total_pages,
+        "preset_today": today.isoformat(),
+        "preset_7d": start_7d.isoformat(),
+        "preset_30d": (today - timedelta(days=29)).isoformat(),
+    }
+
+
+def build_feedback_csv(filters):
+    """Build a UTF-8 BOM CSV string for filtered feedback submissions."""
+    is_he = session.get("language", "en") == "he"
+    dish_labels = get_all_dish_labels()
+    feedback_query = _apply_feedback_filters(Feedback.query, filters)
+    rows = feedback_query.order_by(Feedback.created_at.desc()).limit(5000).all()
+    feedback_ids = [item.id for item in rows]
+
+    portions_by_id = {}
+    dishes_by_id = {}
+    reasons_by_id = {}
+    if feedback_ids:
+        portions_by_id = {
+            row.feedback_id: row.rating
+            for row in PortionRating.query.filter(PortionRating.feedback_id.in_(feedback_ids)).all()
+        }
+        for row in DishRating.query.filter(DishRating.feedback_id.in_(feedback_ids)).all():
+            he_name, en_name, _diet = dish_labels.get(row.dish_slug, (row.dish_slug, row.dish_slug, "meat"))
+            label = he_name if is_he else en_name
+            dishes_by_id.setdefault(row.feedback_id, []).append(f"{label} ({row.rating}/5)")
+            if row.reason_tags:
+                reasons = _format_dish_reasons(row.reason_tags, is_he)
+                if reasons:
+                    reasons_by_id.setdefault(row.feedback_id, []).append(f"{label}: {', '.join(reasons)}")
+
+    buffer = io.StringIO()
+    buffer.write("\ufeff")
+    writer = csv.writer(buffer)
+    writer.writerow([
+        "Meal Date",
+        "Meal",
+        "Submitted At (Israel)",
+        "Dishes & Ratings",
+        "Low-Rating Reasons",
+        "Food Quality",
+        "Taste",
+        "Variety",
+        "Cleanliness",
+        "Portion",
+        "Comments",
+    ])
+    for item in rows:
+        writer.writerow([
+            item.meal_date.isoformat(),
+            item.meal_type,
+            format_israel_datetime(item.created_at, "%Y-%m-%d %H:%M:%S") if item.created_at else "",
+            csv_safe_cell(", ".join(dishes_by_id.get(item.id, []))),
+            csv_safe_cell("; ".join(reasons_by_id.get(item.id, []))),
+            item.food_rating if item.food_rating is not None else "",
+            item.taste_rating if item.taste_rating is not None else "",
+            item.variety_rating if item.variety_rating is not None else "",
+            item.cleanliness_rating if item.cleanliness_rating is not None else "",
+            portions_by_id.get(item.id, ""),
+            csv_safe_cell(item.comments),
+        ])
+    return buffer.getvalue()

@@ -1,0 +1,20 @@
+name: Keep Render alive during dining hours
+
+on:
+  schedule:
+    # Every 10 minutes, Sun-Fri, 04:00-19:50 UTC (~06:00-22:50 Israel time)
+    - cron: "*/10 4-19 * * 0-5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ping lightweight /live probe (no database access)
+        run: |
+          curl --fail --silent --show-error --max-time 45 https://yeshiva-dining-feedback-production.onrender.com/live
+          echo ""

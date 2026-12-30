@@ -8,7 +8,10 @@ except ImportError:  # Browser coverage runs in CI; keep local unit tests lightw
     sync_playwright = None
 from werkzeug.security import generate_password_hash
 
-from app import AdminUser, app, db
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from app import AdminUser, DishRating, Feedback, app, db, seed_default_dishes
 
 
 class MobileViewportTests(unittest.TestCase):
@@ -51,6 +54,15 @@ class MobileViewportTests(unittest.TestCase):
                 can_manage_users=True,
                 created_by="mobile viewport test",
             ))
+            seed_default_dishes()
+            today = datetime.now(ZoneInfo("Asia/Jerusalem")).date()
+            fb = Feedback(meal_date=today, meal_type="lunch")
+            db.session.add(fb)
+            db.session.flush()
+            db.session.add_all([
+                DishRating(feedback_id=fb.id, dish_slug="schnitzel", category="dish", rating=5),
+                DishRating(feedback_id=fb.id, dish_slug="pizza", category="dish", rating=2, reason_tags="cold,dry"),
+            ])
             db.session.commit()
         self.client = app.test_client()
         self.client.post("/admin/login", data={

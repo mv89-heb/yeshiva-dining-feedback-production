@@ -7,7 +7,7 @@ import unittest
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from app import app, db, Feedback, AnonymousSubmission, AdminUser, DishRating, PortionRating, WeeklyMenuDish, DailyMenuOverride, DailyMenuDish, limiter
+from app import app, db, Feedback, AnonymousSubmission, AdminUser, Dish, DishRating, PortionRating, SchemaMigration, WeeklyMenuDish, DailyMenuOverride, DailyMenuDish, limiter, run_schema_migrations
 from werkzeug.security import generate_password_hash
 
 
@@ -441,6 +441,38 @@ class AnonymousSubmissionLimitTests(unittest.TestCase):
         dashboard = self.client.get("/admin")
         self.assertEqual(dashboard.status_code, 200)
         self.assertIn(b"User and permission management", dashboard.data)
+
+    def test_low_rating_saves_valid_reason_tags_and_ignores_reasons_on_high_ratings(self):
+        from app import MENU_DISHES
+        low_slug = MENU_DISHES[0][0]
+        high_slug = MENU_DISHES[1][0]
+        response = self.client.post("/feedback", data={
+            "meal_date": self.today,
+            "meal_type": "lunch",
+            "dish_slug": [low_slug, high_slug],
+            f"dish_rating_{low_slug}": "2",
+            f"dish_reason_{low_slug}": ["cold", "dry", "not_a_real_reason"],
+            f"dish_rating_{high_slug}": "5",
+            f"dish_reason_{high_slug}": ["cold"],
+        })
+        self.assertEqual(response.status_code, 302)
+        with app.app_context():
+            low_row = DishRating.query.filter_by(dish_slug=low_slug).one()
+            high_row = DishRating.query.filter_by(dish_slug=high_slug).one()
+            self.assertEqual(low_row.reason_tags, "cold,dry")
+            self.assertEqual(high_row.reason_tags, "")
+
+    def test_schema_migrations_are_idempotent_and_fix_legacy_typos(self):
+        with app.app_context():
+            db.session.add(Dish(
+                slug="bolognese", name_he="בלונז", name_en="Bolognese",
+                diet_type="meat", is_active=True, sort_order=10,
+            ))
+            db.session.commit()
+            run_schema_migrations()
+            run_schema_migrations()
+            self.assertGreaterEqual(SchemaMigration.query.count(), 3)
+            self.assertEqual(Dish.query.filter_by(slug="bolognese").one().name_he, "בולונז")
 
 if __name__ == "__main__":
     unittest.main()

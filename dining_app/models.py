@@ -1,0 +1,189 @@
+"""SQLAlchemy models and dish catalog helpers."""
+from datetime import datetime, timezone
+
+from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import UniqueConstraint
+
+from dining_app.catalog import DISH_CATALOG_SEED, LEGACY_TYPO_FIXES
+
+db = SQLAlchemy()
+
+
+class SchemaMigration(db.Model):
+    __tablename__ = "schema_migrations"
+    version = db.Column(db.String(80), primary_key=True)
+    applied_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class Dish(db.Model):
+    __tablename__ = "dishes"
+    id = db.Column(db.Integer, primary_key=True)
+    slug = db.Column(db.String(80), nullable=False, unique=True, index=True)
+    name_he = db.Column(db.String(160), nullable=False)
+    name_en = db.Column(db.String(160), nullable=False)
+    diet_type = db.Column(db.String(20), nullable=False, default="meat")
+    is_active = db.Column(db.Boolean, nullable=False, default=True, index=True)
+    sort_order = db.Column(db.Integer, nullable=False, default=100)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class Feedback(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    meal_date = db.Column(db.Date, nullable=False, index=True)
+    meal_type = db.Column(db.String(20), nullable=False, index=True)
+    food_rating = db.Column(db.Integer, nullable=True)
+    taste_rating = db.Column(db.Integer, nullable=True)
+    variety_rating = db.Column(db.Integer, nullable=True)
+    cleanliness_rating = db.Column(db.Integer, nullable=True)
+    comments = db.Column(db.String(1200), nullable=False, default="")
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc), index=True)
+
+
+class WeeklyMenuDish(db.Model):
+    __tablename__ = "weekly_menu_dishes"
+    id = db.Column(db.Integer, primary_key=True)
+    weekday = db.Column(db.Integer, nullable=False)
+    meal_type = db.Column(db.String(20), nullable=False)
+    dish_slug = db.Column(db.String(80), nullable=False)
+    category = db.Column(db.String(20), nullable=False)
+    __table_args__ = (UniqueConstraint("weekday", "meal_type", "dish_slug", name="uq_weekly_menu_dish"),)
+
+
+class DailyMenuOverride(db.Model):
+    __tablename__ = "daily_menu_overrides"
+    id = db.Column(db.Integer, primary_key=True)
+    meal_date = db.Column(db.Date, nullable=False)
+    meal_type = db.Column(db.String(20), nullable=False)
+    dishes = db.relationship("DailyMenuDish", cascade="all, delete-orphan", backref="menu")
+    __table_args__ = (UniqueConstraint("meal_date", "meal_type", name="uq_daily_menu_override"),)
+
+
+class DailyMenuDish(db.Model):
+    __tablename__ = "daily_menu_dishes"
+    id = db.Column(db.Integer, primary_key=True)
+    menu_id = db.Column(db.Integer, db.ForeignKey("daily_menu_overrides.id", ondelete="CASCADE"), nullable=False)
+    dish_slug = db.Column(db.String(80), nullable=False)
+    category = db.Column(db.String(20), nullable=False)
+    __table_args__ = (UniqueConstraint("menu_id", "dish_slug", name="uq_daily_menu_dish"),)
+
+
+class DishRating(db.Model):
+    __tablename__ = "dish_ratings"
+    id = db.Column(db.Integer, primary_key=True)
+    feedback_id = db.Column(db.Integer, db.ForeignKey("feedback.id", ondelete="CASCADE"), nullable=False, index=True)
+    dish_slug = db.Column(db.String(80), nullable=False, index=True)
+    category = db.Column(db.String(20), nullable=False)
+    rating = db.Column(db.Integer, nullable=False)
+    reason_tags = db.Column(db.String(160), nullable=False, default="")
+    __table_args__ = (UniqueConstraint("feedback_id", "dish_slug", name="uq_feedback_dish_rating"),)
+
+
+class PortionRating(db.Model):
+    __tablename__ = "portion_ratings"
+    id = db.Column(db.Integer, primary_key=True)
+    feedback_id = db.Column(db.Integer, db.ForeignKey("feedback.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
+    rating = db.Column(db.Integer, nullable=False)
+
+
+class AnonymousSubmission(db.Model):
+    __tablename__ = "anonymous_submissions"
+    id = db.Column(db.Integer, primary_key=True)
+    respondent_hash = db.Column(db.String(64), nullable=False)
+    meal_date = db.Column(db.Date, nullable=False)
+    meal_type = db.Column(db.String(20), nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    __table_args__ = (
+        UniqueConstraint("respondent_hash", "meal_date", "meal_type", name="uq_anonymous_respondent_meal"),
+    )
+
+
+class AdminAudit(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    admin_email = db.Column(db.String(320), nullable=False, index=True)
+    action = db.Column(db.String(100), nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class AdminLoginAttempt(db.Model):
+    __tablename__ = "admin_login_attempts"
+    id = db.Column(db.Integer, primary_key=True)
+    scope_key = db.Column(db.String(120), nullable=False, unique=True, index=True)
+    failed_count = db.Column(db.Integer, nullable=False, default=0)
+    first_failed_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    locked_until = db.Column(db.DateTime(timezone=True), nullable=True)
+
+
+class AdminUser(db.Model):
+    __tablename__ = "admin_users"
+    id = db.Column(db.Integer, primary_key=True)
+    username = db.Column(db.String(100), nullable=False, unique=True, index=True)
+    password_hash = db.Column(db.String(255), nullable=False)
+    role = db.Column(db.String(20), nullable=False, default="manager")
+    is_active = db.Column(db.Boolean, nullable=False, default=True)
+    can_view_feedback = db.Column(db.Boolean, nullable=False, default=True)
+    can_manage_users = db.Column(db.Boolean, nullable=False, default=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    created_by = db.Column(db.String(100), nullable=False, default="system")
+
+    @property
+    def is_superadmin(self):
+        return self.role == "superadmin"
+
+
+def seed_default_dishes():
+    """Ensure the dishes table has the initial catalog and apply typo fixes safely."""
+    existing = {row.slug: row for row in Dish.query.all()}
+    changed = False
+    if not existing:
+        for idx, (slug, he, en, diet_type) in enumerate(DISH_CATALOG_SEED, start=1):
+            db.session.add(Dish(
+                slug=slug,
+                name_he=he,
+                name_en=en,
+                diet_type=diet_type,
+                is_active=True,
+                sort_order=idx * 10,
+            ))
+        changed = True
+    else:
+        for slug, (old_he, new_he) in LEGACY_TYPO_FIXES.items():
+            dish = existing.get(slug)
+            if dish and dish.name_he == old_he:
+                dish.name_he = new_he
+                changed = True
+    if changed:
+        db.session.commit()
+
+
+def get_active_dishes():
+    """Return active dishes as dicts; falls back to seed catalog only if the table has not been seeded yet."""
+    try:
+        if Dish.query.first() is not None:
+            rows = Dish.query.filter_by(is_active=True).order_by(Dish.sort_order.asc(), Dish.id.asc()).all()
+            return [
+                {
+                    "slug": row.slug,
+                    "he": row.name_he,
+                    "en": row.name_en,
+                    "category": "dish",
+                    "diet_type": row.diet_type,
+                }
+                for row in rows
+            ]
+    except Exception:
+        db.session.rollback()
+    return [
+        {"slug": slug, "he": he, "en": en, "category": "dish", "diet_type": diet_type}
+        for slug, he, en, diet_type in DISH_CATALOG_SEED
+    ]
+
+
+def get_all_dish_labels():
+    """Map slug -> (hebrew_name, english_name, diet_type) including inactive and seed dishes."""
+    labels = {slug: (he, en, diet_type) for slug, he, en, diet_type in DISH_CATALOG_SEED}
+    try:
+        for row in Dish.query.all():
+            labels[row.slug] = (row.name_he, row.name_en, row.diet_type)
+    except Exception:
+        db.session.rollback()
+    return labels

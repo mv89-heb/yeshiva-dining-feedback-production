@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from app import app, db, AdminAudit, AdminLoginAttempt, AdminUser, Feedback, PortionRating, DishRating, limiter
+from app import app, db, AdminAudit, AdminLoginAttempt, AdminUser, Dish, Feedback, PortionRating, DishRating, limiter
 from werkzeug.security import generate_password_hash
 
 
@@ -273,6 +273,120 @@ class AdminPermissionTests(unittest.TestCase):
         self.assertIn("Schnitzel (5/5)", body)
         self.assertIn("'=CMD|", body)
         self.assertNotIn("yesterday-entry", body)
+
+    def test_admin_can_create_edit_and_hide_dishes_while_preserving_history(self):
+        self.login("viewer", "ViewerTestPassword1!")
+        denied = self.client.post("/admin/dishes", data={
+            "name_he": "קוסקוס", "name_en": "Couscous", "diet_type": "parve",
+        })
+        self.assertEqual(denied.status_code, 403)
+
+        self.login("admin", "StrongTestPassword1!")
+        created = self.client.post("/admin/dishes", data={
+            "name_he": "קוסקוס ירקות", "name_en": "Vegetable couscous", "diet_type": "parve",
+        }, follow_redirects=False)
+        self.assertEqual(created.status_code, 302)
+
+        with app.app_context():
+            dish = Dish.query.filter_by(slug="vegetable-couscous").one()
+            self.assertTrue(dish.is_active)
+            dish_id = dish.id
+
+        today = datetime.now(ZoneInfo("Asia/Jerusalem")).date().isoformat()
+        menu = self.client.get(f"/api/menu?date={today}&meal_type=lunch").get_json()
+        self.assertIn("vegetable-couscous", [d["slug"] for d in menu["dishes"]])
+
+        # Record a rating for the new dish, then hide it from the student survey.
+        with app.app_context():
+            fb = Feedback(meal_date=datetime.now(ZoneInfo("Asia/Jerusalem")).date(), meal_type="lunch")
+            db.session.add(fb)
+            db.session.flush()
+            db.session.add(DishRating(feedback_id=fb.id, dish_slug="vegetable-couscous", category="dish", rating=4))
+            db.session.commit()
+
+        updated = self.client.post(f"/admin/dishes/{dish_id}/update", data={
+            "name_he": "קוסקוס עם ירקות", "name_en": "Veggie couscous", "diet_type": "parve",
+        }, follow_redirects=False)
+        self.assertEqual(updated.status_code, 302)
+
+        menu_after = self.client.get(f"/api/menu?date={today}&meal_type=lunch").get_json()
+        self.assertNotIn("vegetable-couscous", [d["slug"] for d in menu_after["dishes"]])
+
+        # Historical ratings still render the updated dish name in the dashboard.
+        dash = self.client.get("/admin")
+        self.assertEqual(dash.status_code, 200)
+        self.assertIn(b"Veggie couscous", dash.data)
+
+    def test_admin_dashboard_insights_dish_filter_sorting_and_pagination(self):
+        today = datetime.now(ZoneInfo("Asia/Jerusalem")).date()
+        with app.app_context():
+            for idx in range(27):
+                fb = Feedback(meal_date=today, meal_type="lunch")
+                db.session.add(fb)
+                db.session.flush()
+                if idx < 3:
+                    db.session.add(DishRating(
+                        feedback_id=fb.id, dish_slug="pizza", category="dish",
+                        rating=2, reason_tags="cold",
+                    ))
+                else:
+                    db.session.add(DishRating(
+                        feedback_id=fb.id, dish_slug="schnitzel", category="dish",
+                        rating=5, reason_tags="",
+                    ))
+            db.session.commit()
+
+        self.login("admin", "StrongTestPassword1!")
+        page1 = self.client.get("/admin?sort=avg_asc")
+        self.assertEqual(page1.status_code, 200)
+        self.assertIn(b"Too cold (3)", page1.data)
+        self.assertIn(b"Page 1 of 2", page1.data)
+
+        page2 = self.client.get("/admin?page=2")
+        self.assertEqual(page2.status_code, 200)
+        self.assertIn(b"Page 2 of 2", page2.data)
+
+        filtered_csv = self.client.get("/admin/export.csv?dish_slug=pizza").get_data(as_text=True)
+        self.assertIn("Pizza (2/5)", filtered_csv)
+        self.assertIn("Too cold", filtered_csv)
+        self.assertNotIn("Schnitzel (5/5)", filtered_csv)
+
+    def test_admin_can_change_own_password_and_superadmin_can_unlock_and_view_audit(self):
+        self.login("viewer", "ViewerTestPassword1!")
+        changed = self.client.post("/admin/account/password", data={
+            "current_password": "ViewerTestPassword1!",
+            "new_password": "BrandNewViewerPassword2!",
+            "confirm_password": "BrandNewViewerPassword2!",
+        }, follow_redirects=False)
+        self.assertEqual(changed.status_code, 302)
+        self.client.post("/admin/logout")
+        self.assertEqual(self.login("viewer", "ViewerTestPassword1!").status_code, 401)
+        self.assertEqual(self.login("viewer", "BrandNewViewerPassword2!").status_code, 302)
+
+        # Create a locked attempt and verify viewer cannot unlock, while superadmin can.
+        with app.app_context():
+            from datetime import timezone
+            attempt = AdminLoginAttempt(
+                scope_key="user:locked-manager",
+                failed_count=5,
+                first_failed_at=datetime.now(timezone.utc),
+                locked_until=datetime.now(timezone.utc) + timedelta(minutes=15),
+            )
+            db.session.add(attempt)
+            db.session.commit()
+            attempt_id = attempt.id
+
+        self.assertEqual(self.client.post(f"/admin/security/unlock/{attempt_id}").status_code, 403)
+
+        self.login("admin", "StrongTestPassword1!")
+        dash = self.client.get("/admin")
+        self.assertIn(b"user:locked-manager", dash.data)
+        self.assertIn(b"Security &amp; activity audit log", dash.data)
+
+        unlocked = self.client.post(f"/admin/security/unlock/{attempt_id}", follow_redirects=False)
+        self.assertEqual(unlocked.status_code, 302)
+        with app.app_context():
+            self.assertIsNone(db.session.get(AdminLoginAttempt, attempt_id))
 
 
 if __name__ == "__main__":
