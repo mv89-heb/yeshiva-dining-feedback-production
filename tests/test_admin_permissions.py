@@ -388,6 +388,49 @@ class AdminPermissionTests(unittest.TestCase):
         with app.app_context():
             self.assertIsNone(db.session.get(AdminLoginAttempt, attempt_id))
 
+    def test_superadmin_can_reset_all_feedback_data_safely_and_meal_ui_is_hidden(self):
+        today = datetime.now(ZoneInfo("Asia/Jerusalem")).date()
+        with app.app_context():
+            from app import AnonymousSubmission, seed_default_dishes
+            seed_default_dishes()
+            fb = Feedback(meal_date=today, meal_type="lunch")
+            db.session.add(fb)
+            db.session.flush()
+            db.session.add(DishRating(feedback_id=fb.id, dish_slug="pizza", category="dish", rating=5))
+            db.session.add(AnonymousSubmission(respondent_hash="abc123", meal_date=today, meal_type="lunch"))
+            db.session.commit()
+
+        # Non-superadmin cannot reset feedback data.
+        self.login("viewer", "ViewerTestPassword1!")
+        self.assertEqual(self.client.post("/admin/security/reset-feedback", data={
+            "confirm_text": "RESET", "password": "ViewerTestPassword1!",
+        }).status_code, 403)
+
+        self.login("admin", "StrongTestPassword1!")
+        dash = self.client.get("/admin")
+        self.assertNotIn(b'name="meal_type"', dash.data)
+        self.assertIn(b"reset-feedback", dash.data)
+
+        # Wrong confirmation text does not delete anything.
+        self.client.post("/admin/security/reset-feedback", data={
+            "confirm_text": "NOPE", "password": "StrongTestPassword1!",
+        })
+        with app.app_context():
+            self.assertEqual(Feedback.query.count(), 1)
+
+        # Valid confirmation + password clears feedback/ratings while preserving users and dishes.
+        resp = self.client.post("/admin/security/reset-feedback", data={
+            "confirm_text": "RESET", "password": "StrongTestPassword1!",
+        }, follow_redirects=False)
+        self.assertEqual(resp.status_code, 302)
+        with app.app_context():
+            from app import AnonymousSubmission
+            self.assertEqual(Feedback.query.count(), 0)
+            self.assertEqual(DishRating.query.count(), 0)
+            self.assertEqual(AnonymousSubmission.query.count(), 0)
+            self.assertGreaterEqual(AdminUser.query.count(), 3)
+            self.assertGreaterEqual(Dish.query.count(), 38)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -79,6 +79,10 @@
 #user-management td label{display:block;margin:.3rem 0!important;font-size:.84rem}
 #user-management td input[type=password]{min-width:155px}
 .audit-action{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.78rem;color:#2d4a3a;overflow-wrap:anywhere}
+.danger-zone{margin-top:1.7rem;padding:1.05rem 1.15rem;border:1.5px solid #edc3b7;border-radius:16px;background:#fff7f5}
+.danger-zone h3{margin-top:0!important;color:#8c3222}
+.btn.danger{background:#b8422d;border-color:#b8422d;color:#fff;box-shadow:none}
+.btn.danger:hover{background:#943221;border-color:#943221}
 
 /* One coherent phone layout: all dashboard sections flow in the reading direction. */
 @media(max-width:700px){
@@ -292,27 +296,19 @@
           {% endfor %}
         </select>
       </label>
-      <label>{{ "ארוחה" if is_hebrew else "Meal" }}
-        <select name="meal_type">
-          <option value="" {% if not meal_filter %}selected{% endif %}>{{ "כל הארוחות" if is_hebrew else "All meals" }}</option>
-          <option value="breakfast" {% if meal_filter == "breakfast" %}selected{% endif %}>{{ t.breakfast }}</option>
-          <option value="lunch" {% if meal_filter == "lunch" %}selected{% endif %}>{{ t.lunch }}</option>
-          <option value="dinner" {% if meal_filter == "dinner" %}selected{% endif %}>{{ t.dinner }}</option>
-        </select>
-      </label>
       {% if show_legacy %}<input type="hidden" name="show_legacy" value="1">{% endif %}
       <button class="btn" type="submit">{{ "סינון" if is_hebrew else "Apply filters" }}</button>
       <a class="btn secondary" href="{{ url_for('admin_dashboard') }}">{{ "ניקוי" if is_hebrew else "Clear" }}</a>
-      <a class="btn secondary" href="{{ url_for('admin_export_csv', date_from=date_from or None, date_to=date_to or None, meal_type=meal_filter or None, dish_slug=dish_filter or None) }}">{{ "ייצוא CSV" if is_hebrew else "Export CSV" }}</a>
+      <a class="btn secondary" href="{{ url_for('admin_export_csv', date_from=date_from or None, date_to=date_to or None, dish_slug=dish_filter or None) }}">{{ "ייצוא CSV" if is_hebrew else "Export CSV" }}</a>
     </form>
     <div class="table-wrap">
       <table>
         <thead>
           <tr>
             <th>{{ t.meal_date_col }}</th>
-            <th>{{ t.meal_col }}</th>
             <th>{{ "מנות ודירוגים" if is_hebrew else "Dishes & ratings" }}</th>
             {% if show_legacy %}
+            <th>{{ t.meal_col }}</th>
             <th>{{ t.quality_col }}</th>
             <th>{{ t.taste_col }}</th>
             <th>{{ t.variety_col }}</th>
@@ -327,12 +323,12 @@
           {% for item in recent %}
           <tr>
             <td data-label="{{ 'תאריך' if is_hebrew else 'Date' }}">{{ item.meal_date.strftime('%d/%m/%Y') }}</td>
-            <td data-label="{{ 'ארוחה' if is_hebrew else 'Meal' }}">{{ ({'breakfast':t.breakfast,'lunch':t.lunch,'dinner':t.dinner}).get(item.meal_type,item.meal_type) }}</td>
             <td class="recent-dish-cell" data-label="{{ 'מנות' if is_hebrew else 'Dishes' }}">
               {{ recent_dishes.get(item.id, "—") }}
               {% if not show_legacy and item.comments %}<div class="inline-comment">{{ item.comments }}</div>{% endif %}
             </td>
             {% if show_legacy %}
+            <td data-label="{{ 'ארוחה' if is_hebrew else 'Meal' }}">{{ ({'breakfast':t.breakfast,'lunch':t.lunch,'dinner':t.dinner}).get(item.meal_type,item.meal_type) }}</td>
             <td data-label="{{ 'איכות' if is_hebrew else 'Quality' }}">{{ (item.food_rating|string + "/5") if item.food_rating is not none else "—" }}</td>
             <td data-label="{{ 'טעם' if is_hebrew else 'Taste' }}">{{ (item.taste_rating|string + "/5") if item.taste_rating is not none else "—" }}</td>
             <td data-label="{{ 'מגוון' if is_hebrew else 'Variety' }}">{{ (item.variety_rating|string + "/5") if item.variety_rating is not none else "—" }}</td>
@@ -343,7 +339,7 @@
             <td data-label="{{ 'נשלח' if is_hebrew else 'Submitted' }}">{{ recent_times.get(item.id, '—') }}</td>
           </tr>
           {% else %}
-          <tr><td colspan="{{ 10 if show_legacy else 4 }}">{{ t.no_feedback }}</td></tr>
+          <tr><td colspan="{{ 10 if show_legacy else 3 }}">{{ t.no_feedback }}</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -517,6 +513,19 @@
         </table>
       </div>
     </details>
+
+    <div class="danger-zone">
+      <h3>{{ "ניקוי כל נתוני המשוב (איפוס נתוני דמו)" if is_hebrew else "Reset all feedback data (clear demo data)" }}</h3>
+      <p class="small muted">{{ ("מוחק לצמיתות את כל המשובים ודירוגי המנות (" ~ total ~ " משובים, " ~ dish_rating_count ~ " דירוגי מנות) ומתחיל מאפס. חשבונות המנהלים וקטלוג המנות נשמרים.") if is_hebrew else ("Permanently deletes all feedback submissions and dish ratings (" ~ total ~ " submissions, " ~ dish_rating_count ~ " dish ratings) to start clean. Admin accounts and the dish catalog are preserved.") }}</p>
+      <form method="post" action="{{ url_for('reset_all_feedback') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="grid">
+          <div class="field"><label for="reset-confirm">{{ "הקלידו RESET (או איפוס) לאישור" if is_hebrew else "Type RESET to confirm" }}</label><input id="reset-confirm" name="confirm_text" required autocomplete="off" placeholder="RESET"></div>
+          <div class="field"><label for="reset-password">{{ "סיסמת מנהל-על" if is_hebrew else "Superadmin password" }}</label><input id="reset-password" name="password" type="password" required autocomplete="current-password"></div>
+        </div>
+        <button class="btn danger" type="submit">{{ "מחיקת כל נתוני המשוב" if is_hebrew else "Clear all feedback data" }}</button>
+      </form>
+    </div>
     {% endif %}
   </section>
 </div>

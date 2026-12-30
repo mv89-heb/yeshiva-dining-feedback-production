@@ -16,7 +16,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from dining_app.analytics import build_feedback_csv, compute_dashboard_analytics, parse_dashboard_filters
-from dining_app.catalog import DIET_TYPES, DISH_CATALOG_SEED, DISH_REASON_MAP, DISH_REASON_TAGS, MENU_DISHES
+from dining_app.catalog import DIET_TYPES, DISH_CATALOG_SEED, DISH_REASON_MAP, DISH_REASON_TAGS, MENU_DISHES, dish_icon_for
 from dining_app.i18n import (
     ISRAEL_TZ,
     build_translations,
@@ -175,7 +175,10 @@ def common_template_values():
         "language": language,
         "is_hebrew": language == "he",
         "t": build_translations(language),
-        "menu_dishes": [[d["slug"], d["he"], d["en"], d["diet_type"]] for d in active_dishes],
+        "menu_dishes": [
+            [d["slug"], d["he"], d["en"], d["diet_type"], dish_icon_for(d["slug"], d["diet_type"])]
+            for d in active_dishes
+        ],
         "dish_reason_tags": DISH_REASON_TAGS,
         "diet_types": DIET_TYPES,
     }
@@ -671,6 +674,33 @@ def unlock_login_attempt(attempt_id):
     return redirect(url_for("admin_dashboard") + "#security")
 
 
+@app.post("/admin/security/reset-feedback")
+@superadmin_required
+def reset_all_feedback():
+    """Clear all demo/test feedback and dish ratings while preserving admin accounts and the dish catalog."""
+    actor = current_admin_user()
+    confirm_text = request.form.get("confirm_text", "").strip().upper()
+    password = request.form.get("password", "")
+    if confirm_text not in {"RESET", "איפוס"}:
+        flash(translate("Type RESET to confirm clearing all feedback data.", "יש להקליד RESET או איפוס כדי לאשר מחיקת כל נתוני המשוב."), "error")
+        return redirect(url_for("admin_dashboard") + "#security")
+    if not check_password_hash(actor.password_hash, password):
+        flash(translate("Your current password is incorrect.", "הסיסמה הנוכחית שגויה."), "error")
+        return redirect(url_for("admin_dashboard") + "#security")
+
+    deleted_ratings = DishRating.query.delete(synchronize_session=False)
+    PortionRating.query.delete(synchronize_session=False)
+    deleted_feedback = Feedback.query.delete(synchronize_session=False)
+    AnonymousSubmission.query.delete(synchronize_session=False)
+    admin_audit(f"reset feedback data ({deleted_feedback} rows, {deleted_ratings} ratings)")
+    db.session.commit()
+    flash(translate(
+        f"All feedback data cleared ({deleted_feedback} submissions, {deleted_ratings} dish ratings). Admin users and dishes were preserved.",
+        f"כל נתוני המשוב נוקו בהצלחה ({deleted_feedback} משובים, {deleted_ratings} דירוגי מנות). חשבונות המנהלים וקטלוג המנות נשמרו.",
+    ), "success")
+    return redirect(url_for("admin_dashboard"))
+
+
 @app.route("/admin/users", methods=["GET", "POST"])
 @permission_required("can_manage_users")
 def admin_users():
@@ -797,6 +827,18 @@ def reset_superadmin_password():
         user.password_hash = generate_password_hash(password)
         db.session.commit()
     print(f"Password updated for superadmin '{username}'.")
+
+
+@app.cli.command("clear-feedback")
+def clear_feedback_cli():
+    """Delete all feedback, dish ratings, portion ratings, and anonymous tokens."""
+    with app.app_context():
+        ratings = DishRating.query.delete(synchronize_session=False)
+        PortionRating.query.delete(synchronize_session=False)
+        feedbacks = Feedback.query.delete(synchronize_session=False)
+        AnonymousSubmission.query.delete(synchronize_session=False)
+        db.session.commit()
+    print(f"Cleared {feedbacks} feedback records and {ratings} dish ratings.")
 
 
 # Apply additive schema migrations on startup and seed the permanent bootstrap admin once.

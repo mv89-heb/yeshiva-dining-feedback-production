@@ -75,8 +75,10 @@ class MobileViewportTests(unittest.TestCase):
         pages = []
         for language in ("he", "en"):
             self.client.post("/language", data={"language": language, "next": "/admin"})
+            pages.append((f"home-{language}", self.client.get("/").get_data(as_text=True)))
             pages.append((f"admin-{language}", self.client.get("/admin").get_data(as_text=True)))
             pages.append((f"feedback-{language}", self.client.get("/feedback").get_data(as_text=True)))
+            pages.append((f"thanks-{language}", self.client.get("/feedback/thanks").get_data(as_text=True)))
 
         widths = (320, 360, 375, 390, 430)
         with sync_playwright() as playwright:

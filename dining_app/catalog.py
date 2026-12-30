@@ -59,6 +59,57 @@ DIET_TYPES = {
     "parve": ("Parve", "פרווה"),
 }
 
+DISH_ICONS = {
+    "thai-meat-noodles": "🍜",
+    "sweet-chili-shnitzel": "🍗",
+    "sweet-sour-chicken": "🥡",
+    "chicken-mushrooms": "🍄",
+    "chicken-onion": "🍗",
+    "bbq-chicken": "🍖",
+    "turkey-mushroom": "🦃",
+    "sliced-meat-sauces": "🥩",
+    "bolognese": "🍝",
+    "hamburger": "🍔",
+    "schnitzel": "🍗",
+    "chicken-on-bone": "🍗",
+    "shawarma": "🥙",
+    "beef-goulash": "🍲",
+    "deli": "🥪",
+    "chinese-chicken": "🥢",
+    "meat-focaccia": "🫓",
+    "grilled-pargit": "🔥",
+    "shnitzel-bites": "🍗",
+    "roast-beef-mushroom": "🥩",
+    "cholent": "🍲",
+    "deli-roll": "🥐",
+    "kube": "🥟",
+    "chicken-lettuce-salad": "🥗",
+    "potato-kugel": "🥧",
+    "meat-borekas": "🥟",
+    "pizza": "🍕",
+    "pasta-sauces": "🍝",
+    "falafel": "🧆",
+    "lasagna": "🧀",
+    "salmon": "🐟",
+    "eggroll": "🥢",
+    "fish-chips": "🍟",
+    "grilled-cheese": "🧀",
+    "pizza-pockets": "🍕",
+    "baked-ziti": "🍝",
+    "ravioli": "🥟",
+    "sushi-bowl": "🍣",
+}
+
+DIET_DEFAULT_ICONS = {
+    "meat": "🥩",
+    "dairy": "🧀",
+    "parve": "🥗",
+}
+
+
+def dish_icon_for(slug, diet_type="meat"):
+    return DISH_ICONS.get(slug) or DIET_DEFAULT_ICONS.get(diet_type, "🍽️")
+
 # Quick one-tap reason tags offered when a student rates a dish 1 or 2 stars.
 DISH_REASON_TAGS = [
     ("cold", "Too cold", "קר מדי"),

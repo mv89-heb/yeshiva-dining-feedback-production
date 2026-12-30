@@ -39,28 +39,28 @@ def build_translations(language):
         "admin_dashboard": "Admin dashboard" if is_en else "לוח ניהול",
         "admin_users": "User management" if is_en else "ניהול משתמשים",
         "manage_users": "Manage users and permissions" if is_en else "ניהול משתמשים והרשאות",
-        "home_tagline": "YOUR VOICE HELPS US IMPROVE" if is_en else "המשוב שלכם עוזר לנו להשתפר",
-        "home_title": "How was your meal?" if is_en else "איך הייתה הארוחה?",
+        "home_tagline": "YOUR VOICE SHAPES THE KITCHEN" if is_en else "הקול שלכם קובע במטבח",
+        "home_title": "How were today’s dishes?" if is_en else "איך היו המנות היום?",
         "home_intro": (
-            "Choose the dishes you ate today and rate each one in seconds. Your honest ratings help the kitchen team make every meal better."
+            "Choose the dishes you ate today and rate each one in seconds. Your honest ratings tell the kitchen what hits the mark."
             if is_en
-            else "בחרו את המנות שאכלתם היום ודרגו כל מנה בתוך שניות. הדירוגים הכנים שלכם עוזרים לצוות המטבח לשפר כל ארוחה."
+            else "בחרו את המנות שאכלתם היום ודרגו כל מנה בכמה שניות. הדירוגים הכנים שלכם מראים למטבח מה באמת אהבתם."
         ),
-        "give_feedback": "Give feedback" if is_en else "שליחת משוב",
-        "quick_simple": "Quick and simple" if is_en else "מהיר ופשוט",
+        "give_feedback": "Rate today’s dishes" if is_en else "לדירוג המנות של היום",
+        "quick_simple": "One-tap rating" if is_en else "דירוג בנגיעה אחת",
         "quick_simple_desc": (
-            "Pick the dishes you ate and tap a 1–5 rating right from your phone."
+            "Tap 1 to 5 stars on the dishes you ate — takes under 30 seconds on your phone."
             if is_en
-            else "בחרו את המנות שאכלתם וסמנו דירוג מ־1 עד 5 ישירות מהטלפון."
+            else "לוחצים על 1 עד 5 כוכבים למנות שאכלתם — פחות מ־30 שניות מהטלפון."
         ),
-        "help_improve": "Help us improve" if is_en else "עוזרים לנו להשתפר",
+        "help_improve": "Your vote counts" if is_en else "הדירוג שלכם משפיע",
         "help_improve_desc": (
-            "Your dish ratings help the kitchen team see what students love and what needs attention."
+            "Top-rated favorites stay on the menu, and low scores help the kitchen fix what needs love."
             if is_en
-            else "דירוגי המנות שלכם עוזרים לצוות המטבח להבין אילו מנות אהובות ומה דורש שיפור."
+            else "המנות הכי אהובות נשארות בתפריט, והדירוגים הנמוכים עוזרים למטבח לשפר."
         ),
-        "feature_note_1": "01 · A minute of your time" if is_en else "01 · פחות מדקה מהזמן שלכם",
-        "feature_note_2": "02 · A better meal for everyone" if is_en else "02 · ארוחה טובה יותר לכולם",
+        "feature_note_1": "Under 30 seconds · No sign-in" if is_en else "פחות מ־30 שניות · בלי הרשמה",
+        "feature_note_2": "100% anonymous · Direct to kitchen" if is_en else "אנונימי לגמרי · ישירות למטבח",
         "feedback_kicker": "DINING HALL · STUDENT FEEDBACK" if is_en else "חדר האוכל · משוב תלמידים",
         "feedback_title": "Tell us about your meal" if is_en else "ספרו לנו על הארוחה",
         "feedback_intro": (
@@ -121,7 +121,7 @@ def build_translations(language):
             if is_en
             else "אין כאן פרטי זהות של תלמידים. השעות מוצגות לפי שעון ישראל."
         ),
-        "meal_date_col": "Meal date" if is_en else "תאריך הארוחה",
+        "meal_date_col": "Date" if is_en else "תאריך",
         "meal_col": "Meal" if is_en else "ארוחה",
         "quality_col": "Quality" if is_en else "איכות",
         "taste_col": "Taste" if is_en else "טעם",

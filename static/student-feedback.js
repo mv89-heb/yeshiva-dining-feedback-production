@@ -4,6 +4,9 @@
   const list=document.getElementById('dish-list');
   const search=document.getElementById('dish-search');
   const count=document.getElementById('selected-dish-count');
+  const dock=document.getElementById('submit-dock');
+  const dockSummary=document.getElementById('dock-live-summary');
+  const emptyMsg=document.getElementById('empty-search-msg');
   const panel=document.getElementById('dish-panel');
   const submit=document.getElementById('submit-feedback');
   const dietTabs=Array.from(document.querySelectorAll('.diet-tab'));
@@ -21,16 +24,46 @@
   }
 
   const words={
-    en:{none:'Select at least one dish to continue.',one:'1 dish rated.',many:n=>n+' dishes rated.',missing:'Please rate each dish you selected.',required:'Select at least one dish before submitting.'},
-    he:{none:'יש לבחור לפחות מנה אחת כדי להמשיך.',one:'דורגה מנה אחת.',many:n=>'דורגו '+n+' מנות.',missing:'יש לדרג כל מנה שבחרתם.',required:'יש לבחור לפחות מנה אחת לפני השליחה.'}
+    en:{
+      none:'Select at least one dish to continue.',
+      one:'1 dish rated',
+      many:n=>n+' dishes rated',
+      dockEmpty:'Tap stars on any dish above',
+      dockAvg:(n,avg)=>(n===1?'1 dish rated':n+' dishes rated')+' · avg '+avg+'★',
+      missing:'Please rate each dish you selected.',
+      required:'Select at least one dish before submitting.',
+      vibes:{1:'😕 Not great',2:'😐 Meh',3:'🙂 Okay',4:'😋 Tasty!',5:'🔥 Fire!'}
+    },
+    he:{
+      none:'יש לבחור לפחות מנה אחת כדי להמשיך.',
+      one:'דורגה מנה אחת',
+      many:n=>'דורגו '+n+' מנות',
+      dockEmpty:'לחצו על כוכבים למנות שאכלתם',
+      dockAvg:(n,avg)=>(n===1?'דורגה מנה אחת':'דורגו '+n+' מנות')+' · ממוצע '+avg+'★',
+      missing:'יש לדרג כל מנה שבחרתם.',
+      required:'יש לבחור לפחות מנה אחת לפני השליחה.',
+      vibes:{1:'😕 לא טוב',2:'😐 חלש',3:'🙂 סבבה',4:'😋 טעים!',5:'🔥 אש!'}
+    }
   };
 
   function selectedBoxes(){
     return Array.from(list.querySelectorAll('input[name="dish_slug"]:checked'));
   }
   function updateCount(){
-    const selected=selectedBoxes().length;
+    const boxes=selectedBoxes();
+    const selected=boxes.length;
+    const ratings=boxes
+      .map(box=>box.closest('.dish-item')?.querySelector('.dish-item-rating input[type="radio"]:checked'))
+      .filter(Boolean)
+      .map(r=>Number(r.value));
+    const avg=ratings.length?(ratings.reduce((a,b)=>a+b,0)/ratings.length).toFixed(1):null;
     count.textContent=selected===0?words[lang].none:selected===1?words[lang].one:words[lang].many(selected);
+    if(dockSummary){
+      dockSummary.textContent=selected===0?words[lang].dockEmpty:(avg?words[lang].dockAvg(selected,avg):count.textContent);
+    }
+    if(dock){
+      dock.classList.toggle('is-ready',selected>0&&ratings.length===selected);
+    }
   }
   function syncCardVisuals(card){
     const checkbox=card.querySelector('input[name="dish_slug"]');
@@ -38,14 +71,26 @@
     const checkedRadio=radios.find(r=>r.checked);
     const value=checkedRadio?Number(checkedRadio.value):0;
     const reasonsBox=card.querySelector('.dish-reasons');
-    card.classList.toggle('is-selected',Boolean(checkbox&&checkbox.checked));
+    const vibe=card.querySelector('.dish-vibe');
+    const isChecked=Boolean(checkbox&&checkbox.checked);
+    card.classList.toggle('is-selected',isChecked);
     radios.forEach(radio=>{
-      radio.required=Boolean(checkbox&&checkbox.checked);
+      radio.required=isChecked;
       const label=radio.closest('label');
       if(label)label.classList.toggle('is-lit',value>0&&Number(radio.value)<=value);
     });
+    if(vibe){
+      vibe.className='dish-vibe'+(value?' vibe-'+value:'');
+      if(isChecked&&value>=1&&value<=5){
+        vibe.textContent=words[lang].vibes[value];
+        vibe.hidden=false;
+      }else{
+        vibe.textContent='';
+        vibe.hidden=true;
+      }
+    }
     if(reasonsBox){
-      const showReasons=Boolean(checkbox&&checkbox.checked&&value>=1&&value<=2);
+      const showReasons=Boolean(isChecked&&value>=1&&value<=2);
       reasonsBox.hidden=!showReasons;
       if(!showReasons){
         reasonsBox.querySelectorAll('input[type="checkbox"]').forEach(box=>box.checked=false);
@@ -54,12 +99,16 @@
   }
   function applyFilters(){
     const query=(search?search.value:'').trim().toLocaleLowerCase();
+    let visible=0;
     list.querySelectorAll('.dish-item').forEach(card=>{
       const dietOk=activeDiet==='all'||card.dataset.diet===activeDiet;
       const haystack=(card.dataset.search||card.textContent||'').toLocaleLowerCase();
       const searchOk=!query||haystack.includes(query);
-      card.hidden=!(dietOk&&searchOk);
+      const show=dietOk&&searchOk;
+      card.hidden=!show;
+      if(show)visible+=1;
     });
+    if(emptyMsg)emptyMsg.hidden=visible>0;
   }
 
   // Dish cards are rendered server-side: the form remains usable if JavaScript is blocked.
