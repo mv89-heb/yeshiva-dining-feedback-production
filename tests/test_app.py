@@ -73,6 +73,27 @@ class AnonymousSubmissionLimitTests(unittest.TestCase):
         ready = self.client.get("/ready")
         self.assertEqual(ready.status_code, 200)
         self.assertEqual(ready.get_json(), {"status": "ready", "database": "ok"})
+        ready_rules = [rule for rule in app.url_map.iter_rules() if rule.rule == "/ready"]
+        self.assertEqual(len(ready_rules), 1)
+
+        original = os.environ.pop("DATABASE_URL", None)
+        try:
+            not_ready = self.client.get("/ready")
+            self.assertEqual(not_ready.status_code, 503)
+            self.assertEqual(not_ready.get_json()["status"], "not_ready")
+        finally:
+            if original is not None:
+                os.environ["DATABASE_URL"] = original
+
+    def test_server_side_meal_type_matches_israel_time_windows(self):
+        from app import current_meal_type
+        tz = ZoneInfo("Asia/Jerusalem")
+        self.assertEqual(current_meal_type(datetime(2026, 12, 30, 8, 30, tzinfo=tz)), "breakfast")
+        self.assertEqual(current_meal_type(datetime(2026, 12, 30, 13, 0, tzinfo=tz)), "lunch")
+        self.assertEqual(current_meal_type(datetime(2026, 12, 30, 19, 15, tzinfo=tz)), "dinner")
+        self.assertEqual(current_meal_type(datetime(2026, 12, 30, 2, 0, tzinfo=tz)), "dinner")
+        page = self.client.get("/feedback")
+        self.assertIn(f'name="meal_type" value="{current_meal_type()}"'.encode("utf-8"), page.data)
 
     def test_same_browser_cannot_submit_same_meal_twice(self):
         first = self.submit(self.client, "lunch")
@@ -381,6 +402,9 @@ class AnonymousSubmissionLimitTests(unittest.TestCase):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)
                 self.assertIn(b"<!doctype html>", response.data.lower())
+                if path == "/":
+                    self.assertIn(b"dishes you ate today", response.data)
+                    self.assertNotIn(b"dining hall cleanliness", response.data)
                 if path == "/feedback":
                     self.assertIn(b"student-feedback-form", response.data)
                     self.assertIn(b"emoji-rating", response.data)
@@ -391,6 +415,11 @@ class AnonymousSubmissionLimitTests(unittest.TestCase):
                     self.assertNotIn(b'weekly menu', response.data.lower())
                     self.assertIn(b"student-feedback.js", response.data)
                     self.assertIn(b"meal_type", response.data)
+                    self.assertIn(b'href="/admin/login"', response.data)
+                    self.assertIn(b'rel="nofollow"', response.data)
+                if path == "/admin/login":
+                    self.assertEqual(response.headers.get("X-Robots-Tag"), "noindex, nofollow")
+                    self.assertIn(b'href="/feedback"', response.data)
                 if path == "/feedback/thanks":
                     self.assertIn(b"FEEDBACK RECEIVED", response.data)
 

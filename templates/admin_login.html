@@ -13,8 +13,9 @@
   <div class="field"><label for="password">{{ t.password }}</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
   <button class="btn login-submit" type="submit">{{ t.sign_in }} <span aria-hidden="true">↗</span></button>
   <p class="login-secure muted small"><span aria-hidden="true">◇</span> {{ "Secure access for authorized managers only." if not is_hebrew else "גישה מאובטחת למנהלים מורשים בלבד." }}</p>
+  <p class="login-back small"><a href="{{ url_for('feedback') }}">← {{ "חזרה לסקר התלמידים" if is_hebrew else "Back to student survey" }}</a></p>
 </form>
 <style>
-.login-hero{max-width:600px;margin:1rem auto 0;text-align:center}.login-hero .eyebrow{justify-content:center}.login-hero h1{max-width:none}.login-form{max-width:480px;margin:0 auto 2rem}.login-symbol{width:52px;height:52px;border-radius:17px;background:#e6f1e8;color:#1b5949;display:grid;place-items:center;margin:0 auto 1.5rem}.login-symbol svg{width:27px;height:27px}.login-submit{width:100%;margin-top:.4rem}.login-secure{text-align:center;margin:1rem 0 0}
+.login-hero{max-width:600px;margin:1rem auto 0;text-align:center}.login-hero .eyebrow{justify-content:center}.login-hero h1{max-width:none}.login-form{max-width:480px;margin:0 auto 2rem}.login-symbol{width:52px;height:52px;border-radius:17px;background:#e6f1e8;color:#1b5949;display:grid;place-items:center;margin:0 auto 1.5rem}.login-symbol svg{width:27px;height:27px}.login-submit{width:100%;margin-top:.4rem}.login-secure{text-align:center;margin:1rem 0 0}.login-back{text-align:center;margin:.75rem 0 0}.login-back a{font-weight:700;text-decoration:none}
 </style>
 {% endblock %}

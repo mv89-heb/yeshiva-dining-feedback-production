@@ -7,3 +7,4 @@ venv/
 .coverage
 instance/
 .DS_Store
+debug.log

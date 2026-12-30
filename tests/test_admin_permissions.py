@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from app import app, db, AdminUser, Feedback, PortionRating, DishRating, limiter
+from app import app, db, AdminAudit, AdminLoginAttempt, AdminUser, Feedback, PortionRating, DishRating, limiter
 from werkzeug.security import generate_password_hash
 
 
@@ -200,6 +200,79 @@ class AdminPermissionTests(unittest.TestCase):
             disabled = AdminUser.query.filter_by(username="disabled").one()
             self.assertFalse(disabled.is_active)
             self.assertFalse(disabled.can_manage_users)
+
+    def test_survey_admin_link_requires_authentication_and_switches_when_logged_in(self):
+        guest_survey = self.client.get("/feedback")
+        self.assertEqual(guest_survey.status_code, 200)
+        self.assertIn(b'href="/admin/login"', guest_survey.data)
+        self.assertNotIn(b'href="/admin"', guest_survey.data)
+
+        denied = self.client.get("/admin", follow_redirects=False)
+        self.assertEqual(denied.status_code, 302)
+        self.assertIn("/admin/login", denied.headers["Location"])
+
+        self.login("admin", "StrongTestPassword1!")
+        admin_survey = self.client.get("/feedback")
+        self.assertEqual(admin_survey.status_code, 200)
+        self.assertIn(b'href="/admin"', admin_survey.data)
+
+        already_logged_in = self.client.get("/admin/login", follow_redirects=False)
+        self.assertEqual(already_logged_in.status_code, 302)
+        self.assertEqual(already_logged_in.headers["Location"], "/admin")
+
+    def test_admin_login_locks_out_after_repeated_failures_and_audits(self):
+        for _ in range(4):
+            res = self.login("admin", "WrongPassword123!")
+            self.assertEqual(res.status_code, 401)
+        fifth = self.login("admin", "WrongPassword123!")
+        self.assertEqual(fifth.status_code, 429)
+
+        # Even after clearing in-memory rate limits, the DB lockout blocks a valid password.
+        limiter.reset()
+        blocked_valid = self.login("admin", "StrongTestPassword1!")
+        self.assertEqual(blocked_valid.status_code, 429)
+        self.assertEqual(self.client.get("/admin", follow_redirects=False).status_code, 302)
+
+        with app.app_context():
+            self.assertGreaterEqual(AdminLoginAttempt.query.count(), 1)
+            actions = [row.action for row in AdminAudit.query.all()]
+            self.assertTrue(any(action.startswith("failed_login:admin") for action in actions))
+            self.assertTrue(any(action.startswith("login_locked:admin") for action in actions))
+
+    def test_admin_csv_export_is_protected_filtered_and_formula_safe(self):
+        today = datetime.now(ZoneInfo("Asia/Jerusalem")).date()
+        yesterday = today - timedelta(days=1)
+        with app.app_context():
+            lunch = Feedback(
+                meal_date=today, meal_type="lunch",
+                comments="=CMD|' /C calc'!A0",
+            )
+            dinner = Feedback(
+                meal_date=yesterday, meal_type="dinner",
+                comments="yesterday-entry",
+            )
+            db.session.add_all([lunch, dinner])
+            db.session.flush()
+            db.session.add(DishRating(
+                feedback_id=lunch.id, dish_slug="schnitzel",
+                category="dish", rating=5,
+            ))
+            db.session.commit()
+
+        unauth = self.client.get("/admin/export.csv", follow_redirects=False)
+        self.assertEqual(unauth.status_code, 302)
+        self.assertIn("/admin/login", unauth.headers["Location"])
+
+        self.login("viewer", "ViewerTestPassword1!")
+        resp = self.client.get(f"/admin/export.csv?date_from={today.isoformat()}&meal_type=lunch")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("text/csv", resp.content_type)
+        self.assertEqual(resp.headers.get("X-Robots-Tag"), "noindex, nofollow")
+        body = resp.get_data(as_text=True)
+        self.assertTrue(body.startswith("\ufeff"))
+        self.assertIn("Schnitzel (5/5)", body)
+        self.assertIn("'=CMD|", body)
+        self.assertNotIn("yesterday-entry", body)
 
 
 if __name__ == "__main__":

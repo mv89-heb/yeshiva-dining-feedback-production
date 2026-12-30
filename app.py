@@ -1,16 +1,17 @@
+import csv
 import hashlib
 import hmac
 import io
 import os
 import re
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from functools import wraps
 from urllib.parse import urlsplit
 
 import qrcode
-from flask import Flask, abort, flash, make_response, redirect, render_template, request, send_file, session, url_for
+from flask import Flask, Response, abort, flash, make_response, redirect, render_template, request, send_file, session, url_for
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from flask_sqlalchemy import SQLAlchemy
@@ -51,6 +52,9 @@ ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 APP_BASE_URL = os.environ.get("APP_BASE_URL", "").rstrip("/")
 RESPONDENT_COOKIE = "dining_respondent"
 RESPONDENT_COOKIE_MAX_AGE = 60 * 60 * 24 * 365
+LOGIN_MAX_ATTEMPTS = 5
+LOGIN_LOCKOUT_SECONDS = 15 * 60
+DUMMY_PASSWORD_HASH = generate_password_hash("dummy-timing-guard-not-a-real-password")
 
 MENU_DISHES = [
     [
@@ -321,6 +325,15 @@ class AdminAudit(db.Model):
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
 
 
+class AdminLoginAttempt(db.Model):
+    __tablename__ = "admin_login_attempts"
+    id = db.Column(db.Integer, primary_key=True)
+    scope_key = db.Column(db.String(120), nullable=False, unique=True, index=True)
+    failed_count = db.Column(db.Integer, nullable=False, default=0)
+    first_failed_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    locked_until = db.Column(db.DateTime(timezone=True), nullable=True)
+
+
 class AdminUser(db.Model):
     __tablename__ = "admin_users"
     id = db.Column(db.Integer, primary_key=True)
@@ -378,9 +391,81 @@ def respondent_digest(token):
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def admin_audit(action):
+def _as_utc(dt):
+    if dt is None:
+        return None
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+def _login_scope_keys(username):
+    ip_hash = hashlib.sha256((get_remote_address() or "unknown").encode("utf-8")).hexdigest()[:32]
+    keys = [f"ip:{ip_hash}"]
+    normalized = (username or "").strip().lower()
+    if normalized:
+        keys.append(f"user:{normalized[:100]}")
+    return keys
+
+
+def _is_login_locked(keys, now):
+    attempts = AdminLoginAttempt.query.filter(AdminLoginAttempt.scope_key.in_(keys)).all()
+    for attempt in attempts:
+        locked_until = _as_utc(attempt.locked_until)
+        if locked_until and locked_until > now:
+            return True
+    return False
+
+
+def _record_failed_login(keys, now):
+    locked = False
+    window_start = now - timedelta(seconds=LOGIN_LOCKOUT_SECONDS)
+    existing = {
+        row.scope_key: row
+        for row in AdminLoginAttempt.query.filter(AdminLoginAttempt.scope_key.in_(keys)).all()
+    }
+    for key in keys:
+        row = existing.get(key)
+        if row is None:
+            row = AdminLoginAttempt(scope_key=key, failed_count=1, first_failed_at=now, locked_until=None)
+            db.session.add(row)
+        else:
+            first_failed = _as_utc(row.first_failed_at)
+            locked_until = _as_utc(row.locked_until)
+            if (locked_until and locked_until <= now) or (first_failed and first_failed < window_start):
+                row.failed_count = 1
+                row.first_failed_at = now
+                row.locked_until = None
+            else:
+                row.failed_count += 1
+        if row.failed_count >= LOGIN_MAX_ATTEMPTS:
+            row.locked_until = now + timedelta(seconds=LOGIN_LOCKOUT_SECONDS)
+            locked = True
+    return locked
+
+
+def _clear_failed_logins(keys):
+    AdminLoginAttempt.query.filter(AdminLoginAttempt.scope_key.in_(keys)).delete(synchronize_session=False)
+
+
+def current_meal_type(now=None):
+    local_now = now or datetime.now(ZoneInfo("Asia/Jerusalem"))
+    hour = local_now.hour
+    if 5 <= hour < 11:
+        return "breakfast"
+    if 11 <= hour < 17:
+        return "lunch"
+    return "dinner"
+
+
+def csv_safe_cell(value):
+    text_value = "" if value is None else str(value)
+    if text_value and text_value[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text_value
+    return text_value
+
+
+def admin_audit(action, actor_name=None):
     if os.environ.get("DATABASE_URL"):
-        db.session.add(AdminAudit(admin_email=session.get("admin_username", ADMIN_USERNAME or "admin"), action=action))
+        db.session.add(AdminAudit(admin_email=actor_name or session.get("admin_username", ADMIN_USERNAME or "admin"), action=action[:100]))
 
 
 def attach_respondent_cookie(response, token):
@@ -404,6 +489,8 @@ def secure_headers(response):
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     response.headers.setdefault("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'")
     response.headers.setdefault("Cache-Control", "no-store")
+    if request.path.startswith(("/admin", "/api/admin")):
+        response.headers.setdefault("X-Robots-Tag", "noindex, nofollow")
     return response
 
 
@@ -416,6 +503,8 @@ def liveness_check():
 @app.get("/ready")
 def readiness_check():
     """Verify the database dependency required to serve feedback and admin pages."""
+    if not os.environ.get("DATABASE_URL"):
+        return {"status": "not_ready", "reason": "DATABASE_URL is not configured"}, 503
     try:
         db.session.execute(text("SELECT 1"))
         return {"status": "ready", "database": "ok"}, 200
@@ -440,15 +529,17 @@ def common_template_values():
         "manage_users": "Manage users and permissions" if language == "en" else "ניהול משתמשים והרשאות",
         "home_tagline": "YOUR VOICE HELPS US IMPROVE" if language == "en" else "המשוב שלכם עוזר לנו להשתפר",
         "home_title": "How was your meal?" if language == "en" else "איך הייתה הארוחה?",
-        "home_intro": "Share quick, honest feedback about the food, taste, variety, and dining hall cleanliness. Your feedback helps us make every meal better." if language == "en" else "שתפו משוב קצר וכנה על האוכל, הטעם, המגוון והניקיון בחדר האוכל. המשוב שלכם עוזר לנו לשפר כל ארוחה.",
+        "home_intro": "Choose the dishes you ate today and rate each one in seconds. Your honest ratings help the kitchen team make every meal better." if language == "en" else "בחרו את המנות שאכלתם היום ודרגו כל מנה בתוך שניות. הדירוגים הכנים שלכם עוזרים לצוות המטבח לשפר כל ארוחה.",
         "give_feedback": "Give feedback" if language == "en" else "שליחת משוב",
         "quick_simple": "Quick and simple" if language == "en" else "מהיר ופשוט",
-        "quick_simple_desc": "Rate a meal in about a minute, right from your phone." if language == "en" else "דרגו את הארוחה בתוך כדקה, ישירות מהטלפון.",
+        "quick_simple_desc": "Pick the dishes you ate and tap a 1–5 rating right from your phone." if language == "en" else "בחרו את המנות שאכלתם וסמנו דירוג מ־1 עד 5 ישירות מהטלפון.",
         "help_improve": "Help us improve" if language == "en" else "עוזרים לנו להשתפר",
-        "help_improve_desc": "Your comments help the kitchen team understand what works and what needs attention." if language == "en" else "ההערות שלכם עוזרות לצוות המטבח להבין מה עובד ומה דורש שיפור.",
+        "help_improve_desc": "Your dish ratings help the kitchen team see what students love and what needs attention." if language == "en" else "דירוגי המנות שלכם עוזרים לצוות המטבח להבין אילו מנות אהובות ומה דורש שיפור.",
+        "feature_note_1": "01 · A minute of your time" if language == "en" else "01 · פחות מדקה מהזמן שלכם",
+        "feature_note_2": "02 · A better meal for everyone" if language == "en" else "02 · ארוחה טובה יותר לכולם",
         "feedback_kicker": "DINING HALL · STUDENT FEEDBACK" if language == "en" else "חדר האוכל · משוב תלמידים",
         "feedback_title": "Tell us about your meal" if language == "en" else "ספרו לנו על הארוחה",
-        "feedback_intro": "Rate each item from 1 (poor) to 5 (excellent). No name, email, or student ID is requested. This form uses an anonymous browser token to discourage duplicate submissions for the same meal." if language == "en" else "דרגו כל סעיף מ־1 (גרוע) עד 5 (מצוין). אין צורך בשם, בדוא״ל או במספר תלמיד. נעשה שימוש במזהה דפדפן אנונימי כדי לצמצם שליחת משובים כפולים לאותה ארוחה.",
+        "feedback_intro": "Select each dish you ate and rate it from 1 (poor) to 5 (excellent). No name, email, or student ID is requested. This form uses an anonymous browser token to discourage duplicate submissions for the same meal." if language == "en" else "בחרו כל מנה שאכלתם ודרגו אותה מ־1 (גרוע) עד 5 (מצוין). אין צורך בשם, בדוא״ל או במספר תלמיד. נעשה שימוש במזהה דפדפן אנונימי כדי לצמצם שליחת משובים כפולים לאותה ארוחה.",
         "meal_date": "Meal date" if language == "en" else "תאריך הארוחה",
         "which_meal": "Which meal?" if language == "en" else "איזו ארוחה?",
         "choose_meal": "Choose a meal" if language == "en" else "בחרו ארוחה",
@@ -506,6 +597,7 @@ def common_template_values():
         "can_manage_users": bool(current_user and (current_user.is_superadmin or current_user.can_manage_users)),
         "current_year": today.year,
         "current_date": today,
+        "current_meal_type": current_meal_type(),
         "language": language,
         "is_hebrew": language == "he",
         "t": translations,
@@ -521,19 +613,6 @@ def health():
         "commit": os.environ.get("RENDER_GIT_COMMIT"),
         "branch": os.environ.get("RENDER_GIT_BRANCH"),
     }, 200
-
-
-@app.get("/ready")
-def ready():
-    if not os.environ.get("DATABASE_URL"):
-        return {"status": "not_ready", "reason": "DATABASE_URL is not configured"}, 503
-    try:
-        db.session.execute(text("SELECT 1"))
-        return {"status": "ready", "database": "connected"}, 200
-    except Exception:
-        db.session.rollback()
-        app.logger.exception("Readiness database check failed")
-        return {"status": "not_ready", "database": "unavailable"}, 503
 
 
 @app.get("/")
@@ -766,11 +845,27 @@ def feedback_thanks():
 def admin_login():
     if not os.environ.get("DATABASE_URL"):
         return render_template("setup_required.html", missing="DATABASE_URL in Render environment variables"), 503
+    existing_user = current_admin_user()
+    if request.method == "GET" and existing_user is not None:
+        return redirect(url_for("admin_dashboard") if (existing_user.is_superadmin or existing_user.can_view_feedback or existing_user.can_manage_users) else url_for("index"))
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
+        now = datetime.now(timezone.utc)
+        scope_keys = _login_scope_keys(username)
+        if _is_login_locked(scope_keys, now):
+            admin_audit(f"login_locked:{username[:60] or 'empty'}", actor_name=username[:100] or "anonymous")
+            db.session.commit()
+            flash(translate(
+                "Too many failed sign-in attempts. Please wait 15 minutes and try again.",
+                "בוצעו יותר מדי ניסיונות התחברות כושלים. יש להמתין 15 דקות ולנסות שוב.",
+            ), "error")
+            return render_template("admin_login.html"), 429
+
         user = AdminUser.query.filter_by(username=username, is_active=True).first()
-        if user and check_password_hash(user.password_hash, password) and (user.is_superadmin or user.can_view_feedback or user.can_manage_users):
+        password_ok = check_password_hash(user.password_hash if user else DUMMY_PASSWORD_HASH, password)
+        if user and password_ok and (user.is_superadmin or user.can_view_feedback or user.can_manage_users):
+            _clear_failed_logins(scope_keys)
             preferred_language = session.get("language", "en")
             session.clear()
             session["language"] = preferred_language
@@ -781,6 +876,17 @@ def admin_login():
             admin_audit("login")
             db.session.commit()
             return redirect(url_for("admin_dashboard") if (user.is_superadmin or user.can_view_feedback) else url_for("admin_users"))
+
+        locked_now = _record_failed_login(scope_keys, now)
+        audit_prefix = "login_locked" if locked_now else "failed_login"
+        admin_audit(f"{audit_prefix}:{username[:60] or 'empty'}", actor_name=username[:100] or "anonymous")
+        db.session.commit()
+        if locked_now:
+            flash(translate(
+                "Too many failed sign-in attempts. Please wait 15 minutes and try again.",
+                "בוצעו יותר מדי ניסיונות התחברות כושלים. יש להמתין 15 דקות ולנסות שוב.",
+            ), "error")
+            return render_template("admin_login.html"), 429
         flash(translate("The username or password is incorrect.", "שם המשתמש או הסיסמה אינם נכונים."), "error")
         return render_template("admin_login.html"), 401
     return render_template("admin_login.html")
@@ -798,13 +904,7 @@ def admin_logout():
     return redirect(url_for("index"))
 
 
-def dashboard_response():
-    if not os.environ.get("DATABASE_URL"):
-        abort(503, description="DATABASE_URL is not configured.")
-    actor = current_admin_user()
-    can_view = bool(actor and (actor.is_superadmin or actor.can_view_feedback))
-    can_manage = bool(actor and (actor.is_superadmin or actor.can_manage_users))
-
+def _parse_dashboard_filters():
     date_from_raw = request.args.get("date_from", "").strip()
     date_to_raw = request.args.get("date_to", "").strip()
     meal_filter = request.args.get("meal_type", "").strip().lower()
@@ -817,6 +917,17 @@ def dashboard_response():
         abort(400, description="The start date must not be after the end date.")
     if meal_filter not in {"", "breakfast", "lunch", "dinner"}:
         abort(400, description="Invalid meal filter.")
+    return date_from_raw, date_to_raw, date_from, date_to, meal_filter
+
+
+def dashboard_response():
+    if not os.environ.get("DATABASE_URL"):
+        abort(503, description="DATABASE_URL is not configured.")
+    actor = current_admin_user()
+    can_view = bool(actor and (actor.is_superadmin or actor.can_view_feedback))
+    can_manage = bool(actor and (actor.is_superadmin or actor.can_manage_users))
+
+    date_from_raw, date_to_raw, date_from, date_to, meal_filter = _parse_dashboard_filters()
 
     feedback_query = Feedback.query
     if date_from:
@@ -832,7 +943,21 @@ def dashboard_response():
     dish_results = []
     recent_portions = {}
     recent_dishes = {}
+    dish_rating_count = 0
+    dish_rating_avg = None
     if can_view:
+        dish_totals_query = db.session.query(
+            func.count(DishRating.id),
+            func.avg(DishRating.rating),
+        ).join(Feedback, Feedback.id == DishRating.feedback_id)
+        if date_from:
+            dish_totals_query = dish_totals_query.filter(Feedback.meal_date >= date_from)
+        if date_to:
+            dish_totals_query = dish_totals_query.filter(Feedback.meal_date <= date_to)
+        if meal_filter:
+            dish_totals_query = dish_totals_query.filter(Feedback.meal_type == meal_filter)
+        dish_rating_count, dish_rating_avg = dish_totals_query.one()
+
         averages = {
             translate("Food quality", "איכות האוכל"): feedback_query.with_entities(func.avg(Feedback.food_rating)).scalar(),
             translate("Taste", "טעם"): feedback_query.with_entities(func.avg(Feedback.taste_rating)).scalar(),
@@ -898,6 +1023,8 @@ def dashboard_response():
         "admin.html",
         total=total,
         averages=averages,
+        dish_rating_count=dish_rating_count or 0,
+        dish_rating_avg=dish_rating_avg,
         recent=recent,
         users=users,
         can_view_feedback=can_view,
@@ -908,6 +1035,74 @@ def dashboard_response():
         date_from=date_from_raw,
         date_to=date_to_raw,
         meal_filter=meal_filter,
+    )
+
+
+@app.get("/admin/export.csv")
+@permission_required("can_view_feedback")
+def admin_export_csv():
+    if not os.environ.get("DATABASE_URL"):
+        abort(503, description="DATABASE_URL is not configured.")
+    _, _, date_from, date_to, meal_filter = _parse_dashboard_filters()
+    feedback_query = Feedback.query
+    if date_from:
+        feedback_query = feedback_query.filter(Feedback.meal_date >= date_from)
+    if date_to:
+        feedback_query = feedback_query.filter(Feedback.meal_date <= date_to)
+    if meal_filter:
+        feedback_query = feedback_query.filter(Feedback.meal_type == meal_filter)
+
+    rows = feedback_query.order_by(Feedback.created_at.desc()).limit(5000).all()
+    feedback_ids = [item.id for item in rows]
+    portions_by_id = {}
+    dishes_by_id = {}
+    if feedback_ids:
+        portions_by_id = {
+            row.feedback_id: row.rating
+            for row in PortionRating.query.filter(PortionRating.feedback_id.in_(feedback_ids)).all()
+        }
+        dish_labels = {dish[0]: (dish[1], dish[2]) for dish in MENU_DISHES}
+        is_he = session.get("language", "en") == "he"
+        for row in DishRating.query.filter(DishRating.feedback_id.in_(feedback_ids)).all():
+            labels = dish_labels.get(row.dish_slug, (row.dish_slug, row.dish_slug))
+            label = labels[0] if is_he else labels[1]
+            dishes_by_id.setdefault(row.feedback_id, []).append(f"{label} ({row.rating}/5)")
+
+    buffer = io.StringIO()
+    buffer.write("\ufeff")
+    writer = csv.writer(buffer)
+    writer.writerow([
+        "Meal Date",
+        "Meal",
+        "Submitted At (UTC)",
+        "Dishes & Ratings",
+        "Food Quality",
+        "Taste",
+        "Variety",
+        "Cleanliness",
+        "Portion",
+        "Comments",
+    ])
+    for item in rows:
+        writer.writerow([
+            item.meal_date.isoformat(),
+            item.meal_type,
+            item.created_at.strftime("%Y-%m-%d %H:%M:%S") if item.created_at else "",
+            csv_safe_cell(", ".join(dishes_by_id.get(item.id, []))),
+            item.food_rating if item.food_rating is not None else "",
+            item.taste_rating if item.taste_rating is not None else "",
+            item.variety_rating if item.variety_rating is not None else "",
+            item.cleanliness_rating if item.cleanliness_rating is not None else "",
+            portions_by_id.get(item.id, ""),
+            csv_safe_cell(item.comments),
+        ])
+
+    admin_audit("exported feedback csv")
+    db.session.commit()
+    return Response(
+        buffer.getvalue(),
+        mimetype="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="yeshiva-dining-feedback.csv"'},
     )
 
 @app.get("/admin")
