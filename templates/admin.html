@@ -83,6 +83,14 @@
 .danger-zone h3{margin-top:0!important;color:#8c3222}
 .btn.danger{background:#b8422d;border-color:#b8422d;color:#fff;box-shadow:none}
 .btn.danger:hover{background:#943221;border-color:#943221}
+.pin-chips{display:flex;flex-wrap:wrap;gap:.45rem;margin:.85rem 0 1rem}
+.pin-chip{position:relative;display:inline-flex;align-items:center;cursor:pointer}
+.pin-chip input{position:absolute;opacity:0;width:1px;height:1px}
+.pin-chip span{display:inline-flex;align-items:center;gap:.35rem;min-height:38px;padding:.35rem .78rem;border:1.5px solid #d5e1d5;border-radius:999px;background:#fff;color:#274636;font-size:.82rem;font-weight:750;transition:all .15s}
+.pin-chip:has(input:checked) span{background:#123b32;border-color:#123b32;color:#fff;box-shadow:0 5px 12px rgba(18,59,50,.16)}
+.pin-chip:has(input:focus-visible) span{outline:3px solid #d5a35b;outline-offset:2px}
+.pin-chip small{padding:.06rem .38rem;border-radius:999px;background:#fef1cf;color:#85510d;font-size:.69rem;font-weight:850}
+.pin-actions{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center}
 
 /* One coherent phone layout: all dashboard sections flow in the reading direction. */
 @media(max-width:700px){
@@ -150,6 +158,7 @@
     <a href="#recent-feedback">{{ "משובים אחרונים" if is_hebrew else "Recent feedback" }}</a>
     {% endif %}
     {% if can_manage_users %}
+    <a href="#today-pins">{{ "🔥 היום בסקר" if is_hebrew else "🔥 Today’s picks" }}</a>
     <a href="#dish-catalog">{{ "קטלוג מנות" if is_hebrew else "Dish catalog" }}</a>
     <a href="#user-management">{{ "משתמשים" if is_hebrew else "Users" }}</a>
     {% endif %}
@@ -357,6 +366,25 @@
   {% endif %}
 
   {% if can_manage_users %}
+  <section class="card" id="today-pins">
+    <h2>🔥 {{ "הצמדת מנות לראש הסקר של היום (אופציונלי)" if is_hebrew else "Pin today’s dishes to the top (optional)" }}</h2>
+    <p class="muted small">{{ "בחרו 2–4 מנות שמוגשות היום כדי שיופיעו מיד בראש המסך של התלמידים עם כוכבים פתוחים. ההצמדה מתאפסת אוטומטית בחצות, וגם בלי הצמדה מנות שמדורגות היום עולות אוטומטית." if is_hebrew else "Tap 2–4 dishes served today to spotlight them at the very top of the student survey. Pins reset automatically at midnight, and trending dishes also surface automatically." }}</p>
+    <form method="post" action="{{ url_for('pin_today_dishes') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="pin-chips">
+        {% for item in pin_dish_options %}
+        <label class="pin-chip">
+          <input type="checkbox" name="pinned_slug" value="{{ item.slug }}" {% if item.pinned %}checked{% endif %}>
+          <span>{{ item.icon }} {{ item.name }}{% if item.today_count > 0 %} <small>🔥 {{ item.today_count }}</small>{% endif %}</span>
+        </label>
+        {% endfor %}
+      </div>
+      <div class="pin-actions">
+        <button class="btn" type="submit">{{ ("שמירת מנות להיום (" ~ today_pinned_count ~ " מוצמדות)") if is_hebrew else ("Save today’s picks (" ~ today_pinned_count ~ " pinned)") }}</button>
+      </div>
+    </form>
+  </section>
+
   <section class="card" id="dish-catalog">
     <h2>{{ "ניהול קטלוג מנות" if is_hebrew else "Dish catalog" }}</h2>
     <p class="muted small">{{ "הוסיפו מנות חדשות, תקנו שמות, או הסתירו מנות זמנית מהסקר בלי למחוק היסטוריית דירוגים." if is_hebrew else "Add new dishes, fix names, or hide dishes from the survey without losing historical ratings." }}</p>

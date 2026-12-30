@@ -16,7 +16,17 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from dining_app.analytics import build_feedback_csv, compute_dashboard_analytics, parse_dashboard_filters
-from dining_app.catalog import DIET_TYPES, DISH_CATALOG_SEED, DISH_REASON_MAP, DISH_REASON_TAGS, MENU_DISHES, dish_icon_for
+from dining_app.catalog import (
+    DIET_TYPES,
+    DISH_CATALOG_SEED,
+    DISH_GROUPS,
+    DISH_REASON_MAP,
+    DISH_REASON_TAGS,
+    MENU_DISHES,
+    dish_group_for,
+    dish_icon_for,
+    dish_search_text,
+)
 from dining_app.i18n import (
     ISRAEL_TZ,
     build_translations,
@@ -42,6 +52,7 @@ from dining_app.models import (
     db,
     get_active_dishes,
     get_all_dish_labels,
+    get_today_dish_activity,
     seed_default_dishes,
 )
 from dining_app.security import (
@@ -176,9 +187,22 @@ def common_template_values():
         "is_hebrew": language == "he",
         "t": build_translations(language),
         "menu_dishes": [
-            [d["slug"], d["he"], d["en"], d["diet_type"], dish_icon_for(d["slug"], d["diet_type"])]
+            {
+                "slug": d["slug"],
+                "he": d["he"],
+                "en": d["en"],
+                "diet_type": d["diet_type"],
+                "group": dish_group_for(d["slug"], d["diet_type"]),
+                "icon": dish_icon_for(d["slug"], d["diet_type"]),
+                "search": dish_search_text(d["slug"], d["he"], d["en"]),
+                "featured": bool(d.get("featured")),
+                "pinned": bool(d.get("pinned")),
+                "today_count": int(d.get("today_count", 0)),
+            }
             for d in active_dishes
         ],
+        "has_featured_dishes": any(d.get("featured") for d in active_dishes),
+        "dish_groups": DISH_GROUPS,
         "dish_reason_tags": DISH_REASON_TAGS,
         "diet_types": DIET_TYPES,
     }
@@ -511,6 +535,18 @@ def dashboard_response():
     if can_manage and Dish.query.first() is None:
         seed_default_dishes()
     managed_dishes = Dish.query.order_by(Dish.is_active.desc(), Dish.sort_order.asc(), Dish.id.asc()).all() if can_manage else []
+    today_pinned_slugs, today_dish_counts = get_today_dish_activity() if can_manage else (set(), {})
+    pin_dish_options = [
+        {
+            "slug": d.slug,
+            "name": d.name_he if session.get("language", "en") == "he" else d.name_en,
+            "icon": dish_icon_for(d.slug, d.diet_type),
+            "pinned": d.slug in today_pinned_slugs,
+            "today_count": today_dish_counts.get(d.slug, 0),
+        }
+        for d in managed_dishes
+        if d.is_active
+    ]
     filter_dish_options = [
         (slug, labels[0] if session.get("language", "en") == "he" else labels[1])
         for slug, labels in get_all_dish_labels().items()
@@ -545,6 +581,8 @@ def dashboard_response():
         **analytics,
         users=users,
         managed_dishes=managed_dishes,
+        pin_dish_options=pin_dish_options,
+        today_pinned_count=len(today_pinned_slugs),
         filter_dish_options=filter_dish_options,
         audit_logs=audit_logs,
         lockout_rows=lockout_rows,
@@ -582,6 +620,36 @@ def admin_export_csv():
         mimetype="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="yeshiva-dining-feedback.csv"'},
     )
+
+
+@app.post("/admin/dishes/pin-today")
+@permission_required("can_manage_users")
+def pin_today_dishes():
+    """Pin selected dishes to the top of today's student survey (auto-expires at midnight Israel time)."""
+    if Dish.query.first() is None:
+        seed_default_dishes()
+    today = current_israel_now().date()
+    selected = set(request.form.getlist("pinned_slug"))
+    pinned_count = 0
+    for dish in Dish.query.all():
+        if dish.is_active and dish.slug in selected:
+            dish.pinned_date = today
+            pinned_count += 1
+        elif dish.pinned_date is not None:
+            dish.pinned_date = None
+    admin_audit(f"pinned {pinned_count} dishes for {today.isoformat()}")
+    db.session.commit()
+    if pinned_count:
+        flash(translate(
+            f"Pinned {pinned_count} dishes to the top of today's survey.",
+            f"הוצמדו {pinned_count} מנות לראש הסקר של היום.",
+        ), "success")
+    else:
+        flash(translate(
+            "Cleared today's pinned dishes. Trending dishes will still appear automatically.",
+            "הצמדות היום נוקו. מנות שידורגו היום עדיין יעלו אוטומטית לראש הסקר.",
+        ), "info")
+    return redirect(url_for("admin_dashboard") + "#today-pins")
 
 
 @app.post("/admin/dishes")

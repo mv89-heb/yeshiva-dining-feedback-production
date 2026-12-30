@@ -474,5 +474,27 @@ class AnonymousSubmissionLimitTests(unittest.TestCase):
             self.assertGreaterEqual(SchemaMigration.query.count(), 3)
             self.assertEqual(Dish.query.filter_by(slug="bolognese").one().name_he, "בולונז")
 
+    def test_today_rated_dishes_automatically_surface_to_top_in_sync_with_menu_api(self):
+        import re
+        today = datetime.now(ZoneInfo("Asia/Jerusalem")).date()
+        with app.app_context():
+            for _ in range(2):
+                fb = Feedback(meal_date=today, meal_type="lunch")
+                db.session.add(fb)
+                db.session.flush()
+                db.session.add(DishRating(feedback_id=fb.id, dish_slug="shawarma", category="dish", rating=5))
+            db.session.commit()
+
+        menu = self.client.get(f"/api/menu?date={self.today}&meal_type=lunch").get_json()
+        self.assertEqual(menu["dishes"][0]["slug"], "shawarma")
+        self.assertTrue(menu["dishes"][0]["featured"])
+
+        page = self.client.get("/feedback")
+        self.assertEqual(page.status_code, 200)
+        rendered_slugs = [m.decode("utf-8") for m in re.findall(rb'name="dish_slug" value="([^"]+)"', page.data)]
+        self.assertEqual(rendered_slugs, [d["slug"] for d in menu["dishes"]])
+        self.assertEqual(rendered_slugs[0], "shawarma")
+        self.assertIn(b"2 rated today", page.data)
+
 if __name__ == "__main__":
     unittest.main()

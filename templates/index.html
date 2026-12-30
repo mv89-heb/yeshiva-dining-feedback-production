@@ -11,7 +11,7 @@
     </div>
     <div class="home-dish-strip" aria-hidden="true">
       {% for dish in menu_dishes[:6] %}
-      <span><b>{{ dish[4] }}</b> {{ dish[1] if is_hebrew else dish[2] }}</span>
+      <span><b>{{ dish.icon }}</b> {{ dish.he if is_hebrew else dish.en }}</span>
       {% endfor %}
     </div>
   </div>

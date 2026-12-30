@@ -2,9 +2,10 @@
 from datetime import datetime, timezone
 
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import UniqueConstraint
+from sqlalchemy import UniqueConstraint, func
 
 from dining_app.catalog import DISH_CATALOG_SEED, LEGACY_TYPO_FIXES
+from dining_app.i18n import current_israel_now
 
 db = SQLAlchemy()
 
@@ -24,6 +25,7 @@ class Dish(db.Model):
     diet_type = db.Column(db.String(20), nullable=False, default="meat")
     is_active = db.Column(db.Boolean, nullable=False, default=True, index=True)
     sort_order = db.Column(db.Integer, nullable=False, default=100)
+    pinned_date = db.Column(db.Date, nullable=True, index=True)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
 
 
@@ -155,12 +157,36 @@ def seed_default_dishes():
         db.session.commit()
 
 
-def get_active_dishes():
-    """Return active dishes as dicts; falls back to seed catalog only if the table has not been seeded yet."""
+def get_today_dish_activity(today=None):
+    """Return (pinned_slugs_set, today_counts_dict) for Israel today."""
+    target_day = today or current_israel_now().date()
+    pinned = set()
+    counts = {}
+    try:
+        pinned = {
+            row.slug
+            for row in Dish.query.filter_by(is_active=True, pinned_date=target_day).all()
+        }
+        rows = (
+            db.session.query(DishRating.dish_slug, func.count(DishRating.id))
+            .join(Feedback, Feedback.id == DishRating.feedback_id)
+            .filter(Feedback.meal_date == target_day)
+            .group_by(DishRating.dish_slug)
+            .all()
+        )
+        counts = {slug: int(cnt) for slug, cnt in rows}
+    except Exception:
+        db.session.rollback()
+    return pinned, counts
+
+
+def get_active_dishes(prioritize_today=True):
+    """Return active dishes as dicts; promotes today's pinned & crowd-trending dishes to the top."""
+    base_items = []
     try:
         if Dish.query.first() is not None:
             rows = Dish.query.filter_by(is_active=True).order_by(Dish.sort_order.asc(), Dish.id.asc()).all()
-            return [
+            base_items = [
                 {
                     "slug": row.slug,
                     "he": row.name_he,
@@ -170,12 +196,55 @@ def get_active_dishes():
                 }
                 for row in rows
             ]
+        else:
+            base_items = [
+                {"slug": slug, "he": he, "en": en, "category": "dish", "diet_type": diet_type}
+                for slug, he, en, diet_type in DISH_CATALOG_SEED
+            ]
     except Exception:
         db.session.rollback()
-    return [
-        {"slug": slug, "he": he, "en": en, "category": "dish", "diet_type": diet_type}
-        for slug, he, en, diet_type in DISH_CATALOG_SEED
-    ]
+        base_items = [
+            {"slug": slug, "he": he, "en": en, "category": "dish", "diet_type": diet_type}
+            for slug, he, en, diet_type in DISH_CATALOG_SEED
+        ]
+
+    if not prioritize_today:
+        return base_items
+
+    pinned, counts = get_today_dish_activity()
+    if not pinned and not counts:
+        for item in base_items:
+            item["featured"] = False
+            item["pinned"] = False
+            item["today_count"] = 0
+        return base_items
+
+    # Promote up to 6 dishes: pinned first, then most-rated today.
+    featured_order = []
+    for item in base_items:
+        if item["slug"] in pinned:
+            featured_order.append(item["slug"])
+    trending = sorted(
+        (slug for slug in counts if slug not in pinned),
+        key=lambda s: -counts[s],
+    )
+    for slug in trending:
+        if len(featured_order) >= 6:
+            break
+        featured_order.append(slug)
+
+    featured_rank = {slug: idx for idx, slug in enumerate(featured_order)}
+    for idx, item in enumerate(base_items):
+        slug = item["slug"]
+        item["featured"] = slug in featured_rank
+        item["pinned"] = slug in pinned
+        item["today_count"] = counts.get(slug, 0)
+        item["_orig_idx"] = idx
+
+    base_items.sort(key=lambda item: (0 if item["featured"] else 1, featured_rank.get(item["slug"], item["_orig_idx"])))
+    for item in base_items:
+        item.pop("_orig_idx", None)
+    return base_items
 
 
 def get_all_dish_labels():

@@ -9,10 +9,12 @@
   const emptyMsg=document.getElementById('empty-search-msg');
   const panel=document.getElementById('dish-panel');
   const submit=document.getElementById('submit-feedback');
-  const dietTabs=Array.from(document.querySelectorAll('.diet-tab'));
+  const groupTabs=Array.from(document.querySelectorAll('.diet-tab'));
+  const featuredDivider=list.querySelector('[data-divider="featured"]');
+  const moreDivider=list.querySelector('[data-divider="more"]');
   const lang=document.documentElement.lang==='he'?'he':'en';
   const mealField=document.getElementById('meal_type');
-  let activeDiet='all';
+  let activeGroup='all';
 
   if(mealField){
     try{
@@ -26,9 +28,10 @@
   const words={
     en:{
       none:'Select at least one dish to continue.',
-      one:'1 dish rated',
-      many:n=>n+' dishes rated',
-      dockEmpty:'Tap stars on any dish above',
+      one:'1 dish selected',
+      many:n=>n+' dishes selected',
+      dockEmpty:'Tap any dish above to rate it',
+      dockPick:n=>(n===1?'1 dish picked':' '+n+' dishes picked').trim()+' — tap stars to rate',
       dockAvg:(n,avg)=>(n===1?'1 dish rated':n+' dishes rated')+' · avg '+avg+'★',
       missing:'Please rate each dish you selected.',
       required:'Select at least one dish before submitting.',
@@ -36,15 +39,24 @@
     },
     he:{
       none:'יש לבחור לפחות מנה אחת כדי להמשיך.',
-      one:'דורגה מנה אחת',
-      many:n=>'דורגו '+n+' מנות',
-      dockEmpty:'לחצו על כוכבים למנות שאכלתם',
+      one:'נבחרה מנה אחת',
+      many:n=>'נבחרו '+n+' מנות',
+      dockEmpty:'לחצו על המנות שאכלתם כדי לדרג',
+      dockPick:n=>(n===1?'נבחרה מנה אחת':'נבחרו '+n+' מנות')+' — סמנו כוכבים לדירוג',
       dockAvg:(n,avg)=>(n===1?'דורגה מנה אחת':'דורגו '+n+' מנות')+' · ממוצע '+avg+'★',
       missing:'יש לדרג כל מנה שבחרתם.',
       required:'יש לבחור לפחות מנה אחת לפני השליחה.',
       vibes:{1:'😕 לא טוב',2:'😐 חלש',3:'🙂 סבבה',4:'😋 טעים!',5:'🔥 אש!'}
     }
   };
+
+  function normalizeText(value){
+    return (value||'')
+      .toLocaleLowerCase()
+      .replace(/['"`׳״־\-]/g,'')
+      .replace(/\s+/g,' ')
+      .trim();
+  }
 
   function selectedBoxes(){
     return Array.from(list.querySelectorAll('input[name="dish_slug"]:checked'));
@@ -59,7 +71,13 @@
     const avg=ratings.length?(ratings.reduce((a,b)=>a+b,0)/ratings.length).toFixed(1):null;
     count.textContent=selected===0?words[lang].none:selected===1?words[lang].one:words[lang].many(selected);
     if(dockSummary){
-      dockSummary.textContent=selected===0?words[lang].dockEmpty:(avg?words[lang].dockAvg(selected,avg):count.textContent);
+      if(selected===0){
+        dockSummary.textContent=words[lang].dockEmpty;
+      }else if(ratings.length===selected&&avg){
+        dockSummary.textContent=words[lang].dockAvg(selected,avg);
+      }else{
+        dockSummary.textContent=words[lang].dockPick(selected);
+      }
     }
     if(dock){
       dock.classList.toggle('is-ready',selected>0&&ratings.length===selected);
@@ -98,16 +116,25 @@
     }
   }
   function applyFilters(){
-    const query=(search?search.value:'').trim().toLocaleLowerCase();
+    const query=normalizeText(search?search.value:'');
+    const terms=query?query.split(' '):[];
     let visible=0;
+    let visibleFeatured=0;
+    let visibleMore=0;
     list.querySelectorAll('.dish-item').forEach(card=>{
-      const dietOk=activeDiet==='all'||card.dataset.diet===activeDiet;
-      const haystack=(card.dataset.search||card.textContent||'').toLocaleLowerCase();
-      const searchOk=!query||haystack.includes(query);
-      const show=dietOk&&searchOk;
+      const groupOk=activeGroup==='all'||card.dataset.group===activeGroup||card.dataset.diet===activeGroup;
+      const haystack=normalizeText(card.dataset.search||card.textContent||'');
+      const searchOk=terms.length===0||terms.every(term=>haystack.includes(term));
+      const show=groupOk&&searchOk;
       card.hidden=!show;
-      if(show)visible+=1;
+      if(show){
+        visible+=1;
+        if(card.dataset.featured==='1')visibleFeatured+=1;
+        else visibleMore+=1;
+      }
     });
+    if(featuredDivider)featuredDivider.hidden=visibleFeatured===0;
+    if(moreDivider)moreDivider.hidden=visibleFeatured===0||visibleMore===0;
     if(emptyMsg)emptyMsg.hidden=visible>0;
   }
 
@@ -143,10 +170,10 @@
   if(search){
     search.addEventListener('input',applyFilters);
   }
-  dietTabs.forEach(tab=>{
+  groupTabs.forEach(tab=>{
     tab.addEventListener('click',()=>{
-      activeDiet=tab.dataset.diet||'all';
-      dietTabs.forEach(btn=>{
+      activeGroup=tab.dataset.group||tab.dataset.diet||'all';
+      groupTabs.forEach(btn=>{
         const isCurrent=btn===tab;
         btn.classList.toggle('is-active',isCurrent);
         btn.setAttribute('aria-pressed',isCurrent?'true':'false');
@@ -170,7 +197,9 @@
     if(missing){
       event.preventDefault();
       panel.classList.add('dish-needs-attention');
-      const target=missing.closest('.dish-item').querySelector('.dish-item-rating input[type="radio"]');
+      const card=missing.closest('.dish-item');
+      if(card)card.scrollIntoView({behavior:'smooth',block:'center'});
+      const target=card?card.querySelector('.dish-item-rating input[type="radio"]'):null;
       if(target)target.focus();
       count.textContent=words[lang].missing;
       return;

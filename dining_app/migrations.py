@@ -29,10 +29,19 @@ def _mig_003_seed_dish_catalog():
     seed_default_dishes()
 
 
+def _mig_004_dish_pinned_date():
+    if not _column_exists("dishes", "pinned_date"):
+        if db.engine.dialect.name == "postgresql":
+            db.session.execute(text("ALTER TABLE dishes ADD COLUMN IF NOT EXISTS pinned_date DATE NULL"))
+        else:
+            db.session.execute(text("ALTER TABLE dishes ADD COLUMN pinned_date DATE NULL"))
+
+
 MIGRATIONS = [
     ("001_nullable_legacy_ratings", _mig_001_nullable_legacy_ratings),
     ("002_dish_rating_reason_tags", _mig_002_dish_rating_reason_tags),
     ("003_seed_dish_catalog", _mig_003_seed_dish_catalog),
+    ("004_dish_pinned_date", _mig_004_dish_pinned_date),
 ]
 
 

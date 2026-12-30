@@ -431,6 +431,32 @@ class AdminPermissionTests(unittest.TestCase):
             self.assertGreaterEqual(AdminUser.query.count(), 3)
             self.assertGreaterEqual(Dish.query.count(), 38)
 
+    def test_manager_can_pin_todays_dishes_to_top_of_survey(self):
+        import re
+        self.login("viewer", "ViewerTestPassword1!")
+        self.assertEqual(self.client.post("/admin/dishes/pin-today", data={"pinned_slug": ["pizza"]}).status_code, 403)
+
+        self.login("admin", "StrongTestPassword1!")
+        resp = self.client.post("/admin/dishes/pin-today", data={
+            "pinned_slug": ["pizza", "falafel"],
+        }, follow_redirects=False)
+        self.assertEqual(resp.status_code, 302)
+
+        today = datetime.now(ZoneInfo("Asia/Jerusalem")).date().isoformat()
+        menu = self.client.get(f"/api/menu?date={today}&meal_type=lunch").get_json()
+        self.assertEqual([d["slug"] for d in menu["dishes"][:2]], ["pizza", "falafel"])
+
+        survey = self.client.get("/feedback")
+        self.assertEqual(survey.status_code, 200)
+        rendered_slugs = [m.decode("utf-8") for m in re.findall(rb'name="dish_slug" value="([^"]+)"', survey.data)]
+        self.assertEqual(rendered_slugs, [d["slug"] for d in menu["dishes"]])
+        self.assertIn(b"Served today", survey.data)
+
+        # Clearing pins restores default catalog order.
+        self.client.post("/admin/dishes/pin-today", data={})
+        with app.app_context():
+            self.assertEqual(Dish.query.filter(Dish.pinned_date.isnot(None)).count(), 0)
+
 
 if __name__ == "__main__":
     unittest.main()
