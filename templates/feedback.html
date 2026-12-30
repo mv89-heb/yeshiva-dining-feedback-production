@@ -110,6 +110,23 @@
     <button class="btn submit-btn" id="submit-feedback" type="submit"><span>{{ "Send my ratings" if not is_hebrew else "שליחת הדירוגים" }}</span><span aria-hidden="true">🚀</span></button>
   </div>
 </form>
+<details class="suggest-box">
+  <summary>💡 {{ "חסרה מנה ברשימה? הציעו למטבח" if is_hebrew else "Missing a dish? Suggest one to the kitchen" }}</summary>
+  <form class="suggest-form" method="post" action="{{ url_for('suggest_dish') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="/feedback">
+    <div class="honeypot" aria-hidden="true"><label>Leave empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
+    <div class="suggest-fields">
+      <input name="dish_name" required minlength="2" maxlength="100" placeholder="{{ 'למשל: קוסקוס, פרגיות בבאגט…' if is_hebrew else 'e.g. Couscous, BBQ wings…' }}" aria-label="{{ 'שם המנה המוצעת' if is_hebrew else 'Suggested dish name' }}">
+      <select name="diet_type" aria-label="{{ 'סוג מנה' if is_hebrew else 'Diet type' }}">
+        {% for key, labels in diet_types.items() %}
+        <option value="{{ key }}">{{ labels[1] if is_hebrew else labels[0] }}</option>
+        {% endfor %}
+      </select>
+      <button class="btn secondary suggest-btn" type="submit">{{ "שליחת הצעה" if is_hebrew else "Send" }}</button>
+    </div>
+  </form>
+</details>
 <div class="manager-access">
   <a class="manager-access-link" href="{{ url_for('admin_dashboard') if admin_logged_in else url_for('admin_login') }}" rel="nofollow">
     <span aria-hidden="true">🔐</span>
@@ -210,6 +227,13 @@ html[dir=rtl] .student-intro:after{right:auto;left:-55px}
 .submit-sticky.is-ready .submit-btn:hover{transform:translateY(-2px);box-shadow:0 14px 28px rgba(21,89,66,.35)}
 .submit-btn:disabled{opacity:.72;cursor:wait;transform:none}
 .manager-access{max-width:860px;margin:1.15rem auto 0;text-align:center}
+.suggest-box{max-width:860px;margin:.95rem auto 0;padding:.8rem 1rem;border:1.5px dashed #cbd9cc;border-radius:18px;background:rgba(255,254,250,.9)}
+.suggest-box summary{cursor:pointer;font-size:.86rem;font-weight:800;color:#23523c;list-style:none;text-align:center}
+.suggest-box summary::-webkit-details-marker{display:none}
+.suggest-form{margin-top:.8rem}
+.suggest-fields{display:grid;grid-template-columns:minmax(0,1fr) 130px auto;gap:.5rem;align-items:center}
+.suggest-fields input,.suggest-fields select{min-height:44px;padding:.55rem .75rem;border:1.5px solid #d1dfd1;border-radius:12px;background:#fff;color:#1e3528;font:inherit;width:100%;min-width:0}
+.suggest-btn{min-height:44px;padding:.55rem 1rem;font-size:.86rem;white-space:nowrap}
 .manager-access-link{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;max-width:100%;padding:.5rem .95rem;border:1px solid #d7e2d7;border-radius:999px;background:rgba(255,254,250,.88);color:#4c6155;text-decoration:none;font-size:.8rem;font-weight:750;transition:all .18s}
 .manager-access-link:hover{background:#edf4ee;border-color:#b6cbb9;color:#123b32}
 .honeypot{position:absolute;inset-inline-start:0;top:0;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0}
@@ -246,6 +270,9 @@ html[dir=rtl] .student-intro:after{right:auto;left:-55px}
   .privacy-note,.dock-live{min-width:0;overflow-wrap:anywhere}
   .submit-sticky{bottom:.3rem;padding:.75rem}
   .submit-btn{width:100%;max-width:100%}
+  .suggest-box{width:100%;max-width:100%;min-width:0}
+  .suggest-fields{grid-template-columns:minmax(0,1fr)}
+  .suggest-btn{width:100%}
 }
 @media(max-width:340px){
   .student-intro{padding:1rem}

@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}{{ "דוח דירוגי מנות להדפסה" if is_hebrew else "Printable Kitchen Report" }} — {{ t.site_name }}{% endblock %}
+{% block head_extra %}
+<style>
+.report-actions{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.8rem;max-width:920px;margin:0 auto 1rem}
+.report-actions a{font-weight:750;text-decoration:none}
+.report-sheet{max-width:920px;margin:0 auto;padding:clamp(1.25rem,3.5vw,2.4rem);border:1px solid #dce6dc;border-radius:24px;background:#fffefa;box-shadow:0 16px 40px rgba(18,59,50,.08)}
+.report-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:.8rem;padding-bottom:1rem;border-bottom:2px solid #123b32;margin-bottom:1.2rem}
+.report-head h1{margin:0;font-size:clamp(1.5rem,3.5vw,2.2rem);color:#123b32}
+.report-meta{font-size:.84rem;color:#5a6d62}
+.report-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem;margin-bottom:1.25rem}
+.report-kpi{padding:.9rem 1rem;border:1px solid #dde6dd;border-radius:14px;background:#f7faf6}
+.report-kpi small{display:block;font-size:.76rem;color:#5d7064;font-weight:700}
+.report-kpi strong{display:block;font-size:1.75rem;color:#123b32;margin-top:.2rem}
+.report-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-bottom:1.25rem}
+.report-box{padding:.95rem 1rem;border:1px solid #e1e9e0;border-radius:14px;background:#fff}
+.report-box h2{margin:0 0 .55rem;font-size:1rem}
+.report-box ul{margin:0;padding-inline-start:1.1rem;display:grid;gap:.4rem;font-size:.88rem}
+.report-sheet table{font-size:.86rem}
+@media(max-width:700px){
+  .report-kpis,.report-split{grid-template-columns:minmax(0,1fr)}
+}
+@page{size:A4 portrait;margin:12mm}
+@media print{
+  html,body{background:#fff!important}
+  header,footer,main>.notice,.report-actions{display:none!important}
+  main{width:100%;margin:0;padding:0;min-height:0}
+  .report-sheet{max-width:none;border:0;border-radius:0;box-shadow:none;padding:0}
+}
+</style>
+{% endblock %}
+{% block content %}
+<div class="report-actions">
+  <a href="{{ url_for('admin_dashboard') }}">← {{ "חזרה ללוח הניהול" if is_hebrew else "Back to dashboard" }}</a>
+  <button class="btn" type="button" id="print-report">🖨️ {{ "הדפסה / שמירה כ־PDF" if is_hebrew else "Print / Save as PDF" }}</button>
+</div>
+<article class="report-sheet">
+  <header class="report-head">
+    <div>
+      <h1>🍽️ {{ "דוח דירוג מנות — חדר האוכל בישיבה" if is_hebrew else "Yeshiva Dining — Dish Ratings Report" }}</h1>
+      <div class="report-meta">
+        {% if date_from or date_to %}
+          {{ "טווח:" if is_hebrew else "Range:" }} {{ date_from or "…" }} – {{ date_to or "…" }} ·
+        {% else %}
+          {{ "כל התקופה" if is_hebrew else "All time" }} ·
+        {% endif %}
+        {{ "הופק בתאריך:" if is_hebrew else "Generated:" }} {{ generated_at }}
+      </div>
+    </div>
+  </header>
+
+  <div class="report-kpis">
+    <div class="report-kpi"><small>{{ t.total_feedback }}</small><strong>{{ total }}</strong></div>
+    <div class="report-kpi"><small>{{ "דירוגי מנות" if is_hebrew else "Dish ratings" }}</small><strong>{{ dish_rating_count }}</strong></div>
+    <div class="report-kpi"><small>{{ "ממוצע כללי" if is_hebrew else "Overall average" }}</small><strong>{{ "%.2f"|format(dish_rating_avg) ~ "/5" if dish_rating_avg is not none else "—" }}</strong></div>
+  </div>
+
+  <div class="report-split">
+    <section class="report-box">
+      <h2>🏆 {{ "המנות המובילות" if is_hebrew else "Top rated dishes" }}</h2>
+      {% if top_dishes %}
+      <ul>
+        {% for item in top_dishes %}
+        <li><strong>{{ item.name }}</strong> — {{ "%.2f"|format(item.average) }}/5 ({{ item.count }})</li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted small">—</p>
+      {% endif %}
+    </section>
+    <section class="report-box">
+      <h2>⚠️ {{ "דורש תשומת לב" if is_hebrew else "Needs attention" }}</h2>
+      {% if attention_dishes %}
+      <ul>
+        {% for item in attention_dishes %}
+        <li><strong>{{ item.name }}</strong> — {{ "%.2f"|format(item.average) }}/5 ({{ item.count }}){% if item.top_reasons %} · {{ item.top_reasons }}{% endif %}</li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted small">{{ "אין מנות עם ממוצע נמוך (3.5 ומטה)." if is_hebrew else "No dishes below 3.5/5." }}</p>
+      {% endif %}
+    </section>
+  </div>
+
+  <h2 style="margin:0 0 .6rem">{{ "פירוט מלא לפי מנה" if is_hebrew else "Full dish breakdown" }}</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>{{ "מנה" if is_hebrew else "Dish" }}</th>
+          <th>{{ "סוג" if is_hebrew else "Type" }}</th>
+          <th>{{ "ממוצע" if is_hebrew else "Average" }}</th>
+          <th>{{ "מדרגים" if is_hebrew else "Responses" }}</th>
+          <th>{{ "סיבות שדווחו" if is_hebrew else "Reported issues" }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in dish_results %}
+        <tr>
+          <td><strong>{{ item.name }}</strong></td>
+          <td>{{ item.diet_label }}</td>
+          <td><strong>{{ "%.2f"|format(item.average) }}/5</strong></td>
+          <td>{{ item.count }}</td>
+          <td>{{ item.top_reasons or "—" }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5">{{ "אין נתונים בטווח זה." if is_hebrew else "No dish ratings in this range." }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</article>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='admin-dashboard.js') }}" defer></script>{% endblock %}

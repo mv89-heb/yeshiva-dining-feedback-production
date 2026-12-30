@@ -457,6 +457,52 @@ class AdminPermissionTests(unittest.TestCase):
         with app.app_context():
             self.assertEqual(Dish.query.filter(Dish.pinned_date.isnot(None)).count(), 0)
 
+    def test_student_dish_suggestions_workflow_whatsapp_and_printable_report(self):
+        from app import DishSuggestion
+        # Student submits two suggestions.
+        r1 = self.client.post("/suggest-dish", data={"dish_name": "שקשוקה", "diet_type": "parve", "next": "/feedback"})
+        r2 = self.client.post("/suggest-dish", data={"dish_name": "מנה לא קשורה", "diet_type": "meat", "next": "/feedback"})
+        self.assertEqual(r1.status_code, 302)
+        self.assertEqual(r2.status_code, 302)
+
+        with app.app_context():
+            sugs = DishSuggestion.query.order_by(DishSuggestion.id.asc()).all()
+            self.assertEqual(len(sugs), 2)
+            s1_id, s2_id = sugs[0].id, sugs[1].id
+
+        # Unauthenticated report access is blocked.
+        self.assertEqual(self.client.get("/admin/report", follow_redirects=False).status_code, 302)
+
+        # Viewer can view report & WhatsApp summary, but cannot approve/dismiss suggestions.
+        self.login("viewer", "ViewerTestPassword1!")
+        self.assertEqual(self.client.get("/admin/report").status_code, 200)
+        self.assertEqual(self.client.post(f"/admin/suggestions/{s1_id}/approve").status_code, 403)
+        self.assertEqual(self.client.post(f"/admin/suggestions/{s2_id}/dismiss").status_code, 403)
+
+        # Superadmin sees WhatsApp summary, approves s1 into catalog, and dismisses s2.
+        self.login("admin", "StrongTestPassword1!")
+        dash = self.client.get("/admin")
+        self.assertIn(b"copy-whatsapp-btn", dash.data)
+        self.assertIn(b"whatsapp-summary-text", dash.data)
+        self.assertIn("שקשוקה".encode("utf-8"), dash.data)
+
+        self.assertEqual(
+            self.client.post(
+                f"/admin/suggestions/{s1_id}/approve",
+                data={"name_he": "שקשוקה", "name_en": "Shakshuka", "diet_type": "parve"},
+            ).status_code,
+            302,
+        )
+        self.assertEqual(self.client.post(f"/admin/suggestions/{s2_id}/dismiss").status_code, 302)
+
+        with app.app_context():
+            self.assertEqual(db.session.get(DishSuggestion, s1_id).status, "approved")
+            self.assertEqual(db.session.get(DishSuggestion, s2_id).status, "dismissed")
+            self.assertIsNotNone(Dish.query.filter_by(slug="shakshuka").first())
+
+        csv_header = self.client.get("/admin/export.csv").get_data(as_text=True).splitlines()[0]
+        self.assertNotIn(",Meal,", csv_header)
+
 
 if __name__ == "__main__":
     unittest.main()

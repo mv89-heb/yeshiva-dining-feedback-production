@@ -3,7 +3,7 @@ import os
 import re
 import secrets
 from datetime import datetime, timezone
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import qrcode
 from flask import Flask, Response, abort, flash, make_response, redirect, render_template, request, send_file, session, url_for
@@ -15,7 +15,13 @@ from sqlalchemy.exc import IntegrityError
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from dining_app.analytics import build_feedback_csv, compute_dashboard_analytics, parse_dashboard_filters
+from dining_app.analytics import (
+    build_feedback_csv,
+    build_whatsapp_summary,
+    compute_dashboard_analytics,
+    compute_weekly_leaderboard,
+    parse_dashboard_filters,
+)
 from dining_app.catalog import (
     DIET_TYPES,
     DISH_CATALOG_SEED,
@@ -45,6 +51,7 @@ from dining_app.models import (
     DailyMenuOverride,
     Dish,
     DishRating,
+    DishSuggestion,
     Feedback,
     PortionRating,
     SchemaMigration,
@@ -444,7 +451,31 @@ def admin_menu():
 
 @app.get("/feedback/thanks")
 def feedback_thanks():
-    return render_template("thanks.html")
+    return render_template("thanks.html", leaderboard=compute_weekly_leaderboard())
+
+
+@app.post("/suggest-dish")
+@limiter.limit("5 per minute")
+def suggest_dish():
+    next_path = request.form.get("next", "/feedback").strip()
+    if next_path not in {"/feedback", "/feedback/thanks"}:
+        next_path = "/feedback"
+    if not os.environ.get("DATABASE_URL"):
+        flash(translate("The service is not configured yet.", "השירות עדיין אינו מוגדר."), "error")
+        return redirect(next_path)
+    if request.form.get("website", "").strip():
+        return redirect(next_path)
+    dish_name = request.form.get("dish_name", "").strip()
+    diet_type = request.form.get("diet_type", "meat").strip().lower()
+    if diet_type not in DIET_TYPES:
+        diet_type = "meat"
+    if len(dish_name) < 2 or len(dish_name) > 100:
+        flash(translate("Please enter a dish name between 2 and 100 characters.", "יש להזין שם מנה באורך 2 עד 100 תווים."), "error")
+        return redirect(next_path)
+    db.session.add(DishSuggestion(dish_name=dish_name, diet_type=diet_type, status="pending"))
+    db.session.commit()
+    flash(translate("Thanks! Your dish suggestion was sent to the kitchen team.", "תודה! ההצעה שלך למנה חדשה נשלחה לצוות המטבח."), "success")
+    return redirect(next_path)
 
 
 @app.route("/admin/login", methods=["GET", "POST"])
@@ -553,6 +584,21 @@ def dashboard_response():
     ]
     filter_dish_options.sort(key=lambda item: item[1])
 
+    pending_suggestions = []
+    if can_manage:
+        pending_suggestions = [
+            {
+                "id": s.id,
+                "dish_name": s.dish_name,
+                "diet_type": s.diet_type,
+                "time": format_israel_datetime(s.created_at),
+            }
+            for s in DishSuggestion.query.filter_by(status="pending").order_by(DishSuggestion.created_at.desc()).limit(50).all()
+        ]
+
+    whatsapp_summary = build_whatsapp_summary(analytics, filters, is_he=(session.get("language", "en") == "he")) if can_view else ""
+    whatsapp_url = ("https://wa.me/?text=" + quote(whatsapp_summary)) if whatsapp_summary else ""
+
     users = AdminUser.query.order_by(AdminUser.role.desc(), AdminUser.username.asc()).all() if can_manage else []
     audit_logs = []
     lockout_rows = []
@@ -583,6 +629,9 @@ def dashboard_response():
         managed_dishes=managed_dishes,
         pin_dish_options=pin_dish_options,
         today_pinned_count=len(today_pinned_slugs),
+        pending_suggestions=pending_suggestions,
+        whatsapp_summary=whatsapp_summary,
+        whatsapp_url=whatsapp_url,
         filter_dish_options=filter_dish_options,
         audit_logs=audit_logs,
         lockout_rows=lockout_rows,
@@ -620,6 +669,68 @@ def admin_export_csv():
         mimetype="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="yeshiva-dining-feedback.csv"'},
     )
+
+
+@app.get("/admin/report")
+@permission_required("can_view_feedback")
+def admin_printable_report():
+    if not os.environ.get("DATABASE_URL"):
+        abort(503, description="DATABASE_URL is not configured.")
+    filters = parse_dashboard_filters()
+    analytics = compute_dashboard_analytics(filters)
+    return render_template(
+        "admin_report.html",
+        **analytics,
+        date_from=filters["date_from_raw"],
+        date_to=filters["date_to_raw"],
+        generated_at=format_israel_datetime(datetime.now(timezone.utc)),
+    )
+
+
+@app.post("/admin/suggestions/<int:suggestion_id>/approve")
+@permission_required("can_manage_users")
+def approve_dish_suggestion(suggestion_id):
+    suggestion = db.session.get(DishSuggestion, suggestion_id)
+    if suggestion is None:
+        abort(404)
+    if Dish.query.first() is None:
+        seed_default_dishes()
+    name_he = request.form.get("name_he", suggestion.dish_name).strip()
+    name_en = request.form.get("name_en", suggestion.dish_name).strip()
+    diet_type = request.form.get("diet_type", suggestion.diet_type).strip().lower()
+    if diet_type not in DIET_TYPES:
+        diet_type = "meat"
+    if not name_he or not name_en or len(name_he) > 160 or len(name_en) > 160:
+        flash(translate("Provide valid Hebrew and English dish names.", "יש להזין שמות מנה תקינים בעברית ובאנגלית."), "error")
+        return redirect(url_for("admin_dashboard") + "#suggestions")
+    slug = _slugify_dish(name_en)
+    max_order = db.session.query(db.func.max(Dish.sort_order)).scalar() or 0
+    db.session.add(Dish(
+        slug=slug,
+        name_he=name_he,
+        name_en=name_en,
+        diet_type=diet_type,
+        is_active=True,
+        sort_order=max_order + 10,
+    ))
+    suggestion.status = "approved"
+    admin_audit("approved suggestion " + slug)
+    db.session.commit()
+    flash(translate("Suggestion approved and added to the dish catalog.", "ההצעה אושרה ונוספה לקטלוג המנות."), "success")
+    return redirect(url_for("admin_dashboard") + "#suggestions")
+
+
+@app.post("/admin/suggestions/<int:suggestion_id>/dismiss")
+@permission_required("can_manage_users")
+def dismiss_dish_suggestion(suggestion_id):
+    suggestion = db.session.get(DishSuggestion, suggestion_id)
+    if suggestion is None:
+        abort(404)
+    suggestion.status = "dismissed"
+    admin_audit(f"dismissed suggestion #{suggestion.id}")
+    db.session.commit()
+    flash(translate("Suggestion dismissed.", "ההצעה נדחתה."), "info")
+    return redirect(url_for("admin_dashboard") + "#suggestions")
 
 
 @app.post("/admin/dishes/pin-today")
@@ -760,6 +871,7 @@ def reset_all_feedback():
     PortionRating.query.delete(synchronize_session=False)
     deleted_feedback = Feedback.query.delete(synchronize_session=False)
     AnonymousSubmission.query.delete(synchronize_session=False)
+    DishSuggestion.query.delete(synchronize_session=False)
     admin_audit(f"reset feedback data ({deleted_feedback} rows, {deleted_ratings} ratings)")
     db.session.commit()
     flash(translate(

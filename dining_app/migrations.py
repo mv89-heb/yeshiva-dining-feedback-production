@@ -37,11 +37,17 @@ def _mig_004_dish_pinned_date():
             db.session.execute(text("ALTER TABLE dishes ADD COLUMN pinned_date DATE NULL"))
 
 
+def _mig_005_dish_suggestions_table():
+    # Table creation is handled idempotently by db.create_all() before migrations run.
+    pass
+
+
 MIGRATIONS = [
     ("001_nullable_legacy_ratings", _mig_001_nullable_legacy_ratings),
     ("002_dish_rating_reason_tags", _mig_002_dish_rating_reason_tags),
     ("003_seed_dish_catalog", _mig_003_seed_dish_catalog),
     ("004_dish_pinned_date", _mig_004_dish_pinned_date),
+    ("005_dish_suggestions_table", _mig_005_dish_suggestions_table),
 ]
 
 

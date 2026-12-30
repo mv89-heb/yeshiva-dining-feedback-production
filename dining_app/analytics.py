@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from flask import abort, request, session
 from sqlalchemy import func
 
-from dining_app.catalog import DIET_TYPES, DISH_REASON_MAP
+from dining_app.catalog import DIET_TYPES, DISH_REASON_MAP, dish_icon_for
 from dining_app.i18n import current_israel_now, format_israel_datetime, translate
 from dining_app.models import DishRating, Feedback, PortionRating, db, get_all_dish_labels
 from dining_app.security import csv_safe_cell
@@ -322,8 +322,7 @@ def build_feedback_csv(filters):
     buffer.write("\ufeff")
     writer = csv.writer(buffer)
     writer.writerow([
-        "Meal Date",
-        "Meal",
+        "Date",
         "Submitted At (Israel)",
         "Dishes & Ratings",
         "Low-Rating Reasons",
@@ -337,7 +336,6 @@ def build_feedback_csv(filters):
     for item in rows:
         writer.writerow([
             item.meal_date.isoformat(),
-            item.meal_type,
             format_israel_datetime(item.created_at, "%Y-%m-%d %H:%M:%S") if item.created_at else "",
             csv_safe_cell(", ".join(dishes_by_id.get(item.id, []))),
             csv_safe_cell("; ".join(reasons_by_id.get(item.id, []))),
@@ -349,3 +347,104 @@ def build_feedback_csv(filters):
             csv_safe_cell(item.comments),
         ])
     return buffer.getvalue()
+
+
+def build_whatsapp_summary(analytics, filters, is_he=True):
+    """Build a ready-to-share WhatsApp summary for kitchen staff and management."""
+    date_from = filters.get("date_from_raw")
+    date_to = filters.get("date_to_raw")
+    if date_from and date_to:
+        period = date_from if date_from == date_to else f"{date_from} – {date_to}"
+    elif date_from:
+        period = f"מ־{date_from}" if is_he else f"From {date_from}"
+    elif date_to:
+        period = f"עד {date_to}" if is_he else f"Up to {date_to}"
+    else:
+        period = "כל התקופה" if is_he else "All time"
+
+    total = analytics["total"]
+    dish_count = analytics["dish_rating_count"]
+    avg = analytics["dish_rating_avg"]
+    avg_str = f"{avg:.2f}/5" if avg is not None else "—"
+
+    if is_he:
+        lines = [
+            f"🍽️ *סיכום דירוג מנות — חדר האוכל בישיבה* ({period})",
+            f"📊 {total} משובים · {dish_count} דירוגי מנות · ממוצע כללי: *{avg_str}*",
+        ]
+        if analytics["top_dishes"]:
+            lines.append("")
+            lines.append("🏆 *המנות הכי אהובות:*")
+            for item in analytics["top_dishes"]:
+                lines.append(f"• {item['name']} — {item['average']:.2f}★ ({item['count']} דירוגים)")
+        if analytics["attention_dishes"]:
+            lines.append("")
+            lines.append("⚠️ *דורש תשומת לב:*")
+            for item in analytics["attention_dishes"]:
+                reasons = f" — {item['top_reasons']}" if item.get("top_reasons") else ""
+                lines.append(f"• {item['name']} — {item['average']:.2f}★ ({item['count']} דירוגים){reasons}")
+        if not analytics["top_dishes"] and not analytics["attention_dishes"]:
+            lines.append("")
+            lines.append("עדיין אין דירוגי מנות בטווח שנבחר.")
+    else:
+        lines = [
+            f"🍽️ *Yeshiva Dining — Dish Ratings Summary* ({period})",
+            f"📊 {total} responses · {dish_count} dish ratings · Overall avg: *{avg_str}*",
+        ]
+        if analytics["top_dishes"]:
+            lines.append("")
+            lines.append("🏆 *Top rated dishes:*")
+            for item in analytics["top_dishes"]:
+                lines.append(f"• {item['name']} — {item['average']:.2f}★ ({item['count']} ratings)")
+        if analytics["attention_dishes"]:
+            lines.append("")
+            lines.append("⚠️ *Needs attention:*")
+            for item in analytics["attention_dishes"]:
+                reasons = f" — {item['top_reasons']}" if item.get("top_reasons") else ""
+                lines.append(f"• {item['name']} — {item['average']:.2f}★ ({item['count']} ratings){reasons}")
+        if not analytics["top_dishes"] and not analytics["attention_dishes"]:
+            lines.append("")
+            lines.append("No dish ratings recorded in this range yet.")
+    return "\n".join(lines)
+
+
+def compute_weekly_leaderboard():
+    """Return positive weekly highlights (top 3 dishes + total weekly responses) for the thanks screen."""
+    is_he = session.get("language", "en") == "he"
+    today = current_israel_now().date()
+    start_7d = today - timedelta(days=6)
+    try:
+        weekly_responses = Feedback.query.filter(
+            Feedback.meal_date >= start_7d,
+            Feedback.meal_date <= today,
+        ).count()
+        rows = (
+            db.session.query(
+                DishRating.dish_slug,
+                func.avg(DishRating.rating),
+                func.count(DishRating.id),
+            )
+            .join(Feedback, Feedback.id == DishRating.feedback_id)
+            .filter(Feedback.meal_date >= start_7d, Feedback.meal_date <= today)
+            .group_by(DishRating.dish_slug)
+            .all()
+        )
+    except Exception:
+        db.session.rollback()
+        return {"weekly_responses": 0, "top_dishes": []}
+
+    dish_labels = get_all_dish_labels()
+    items = []
+    for slug, avg, cnt in rows:
+        he_name, en_name, diet_type = dish_labels.get(slug, (slug, slug, "meat"))
+        items.append({
+            "slug": slug,
+            "name": he_name if is_he else en_name,
+            "icon": dish_icon_for(slug, diet_type),
+            "average": float(avg),
+            "count": int(cnt),
+        })
+    qualified = [i for i in items if i["count"] >= 2]
+    pool = qualified if qualified else items
+    top = sorted(pool, key=lambda i: (-i["average"], -i["count"]))[:3]
+    return {"weekly_responses": int(weekly_responses), "top_dishes": top}

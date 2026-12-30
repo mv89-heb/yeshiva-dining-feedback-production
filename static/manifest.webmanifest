@@ -1,0 +1,17 @@
+{
+  "name": "Yeshiva Dining Feedback · חדר האוכל בישיבה",
+  "short_name": "Yeshiva Dining",
+  "start_url": "/feedback",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fbf8f1",
+  "theme_color": "#123b32",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

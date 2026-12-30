@@ -115,6 +115,15 @@ class AdminLoginAttempt(db.Model):
     locked_until = db.Column(db.DateTime(timezone=True), nullable=True)
 
 
+class DishSuggestion(db.Model):
+    __tablename__ = "dish_suggestions"
+    id = db.Column(db.Integer, primary_key=True)
+    dish_name = db.Column(db.String(120), nullable=False)
+    diet_type = db.Column(db.String(20), nullable=False, default="meat")
+    status = db.Column(db.String(20), nullable=False, default="pending", index=True)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc), index=True)
+
+
 class AdminUser(db.Model):
     __tablename__ = "admin_users"
     id = db.Column(db.Integer, primary_key=True)

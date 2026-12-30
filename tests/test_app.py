@@ -496,5 +496,18 @@ class AnonymousSubmissionLimitTests(unittest.TestCase):
         self.assertEqual(rendered_slugs[0], "shawarma")
         self.assertIn(b"2 rated today", page.data)
 
+        thanks = self.client.get("/feedback/thanks")
+        self.assertEqual(thanks.status_code, 200)
+        self.assertIn(b"Shawarma", thanks.data)
+        self.assertIn(b"2 votes this week", thanks.data)
+
+    def test_pwa_manifest_and_icon_are_served(self):
+        with self.client.get("/static/manifest.webmanifest") as manifest:
+            self.assertEqual(manifest.status_code, 200)
+            self.assertIn(b'"start_url": "/feedback"', manifest.data)
+        with self.client.get("/static/icon.svg") as icon:
+            self.assertEqual(icon.status_code, 200)
+            self.assertIn(b"<svg", icon.data)
+
 if __name__ == "__main__":
     unittest.main()

@@ -91,6 +91,10 @@
 .pin-chip:has(input:focus-visible) span{outline:3px solid #d5a35b;outline-offset:2px}
 .pin-chip small{padding:.06rem .38rem;border-radius:999px;background:#fef1cf;color:#85510d;font-size:.69rem;font-weight:850}
 .pin-actions{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center}
+.share-bar{display:flex;flex-wrap:wrap;gap:.5rem;margin:.85rem 0 1rem;align-items:center}
+.share-bar .btn{min-height:40px;padding:.5rem .9rem;font-size:.84rem}
+.suggestion-actions{display:flex;flex-wrap:wrap;gap:.4rem}
+.danger-actions{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
 
 /* One coherent phone layout: all dashboard sections flow in the reading direction. */
 @media(max-width:700px){
@@ -159,6 +163,7 @@
     {% endif %}
     {% if can_manage_users %}
     <a href="#today-pins">{{ "🔥 היום בסקר" if is_hebrew else "🔥 Today’s picks" }}</a>
+    <a href="#suggestions">{{ ("💡 הצעות (" ~ pending_suggestions|length ~ ")") if is_hebrew else ("💡 Suggestions (" ~ pending_suggestions|length ~ ")") }}</a>
     <a href="#dish-catalog">{{ "קטלוג מנות" if is_hebrew else "Dish catalog" }}</a>
     <a href="#user-management">{{ "משתמשים" if is_hebrew else "Users" }}</a>
     {% endif %}
@@ -190,6 +195,12 @@
   <section class="card" id="insights">
     <h2>{{ "תובנות מהירות ומגמות" if is_hebrew else "Actionable insights & trends" }}</h2>
     <p class="muted small">{{ "סיכום המנות המובילות, המנות שדורשות שיפור, ומגמת הדירוגים ב־7 הימים האחרונים." if is_hebrew else "Top performers, dishes needing attention with reported reasons, and the 7-day rating trend." }}</p>
+    <div class="share-bar">
+      <button type="button" class="btn" id="copy-whatsapp-btn" data-copied-label="{{ '✓ הועתק ל־WhatsApp!' if is_hebrew else '✓ Copied for WhatsApp!' }}">📋 {{ "העתק סיכום ל־WhatsApp" if is_hebrew else "Copy WhatsApp summary" }}</button>
+      {% if whatsapp_url %}<a class="btn secondary" href="{{ whatsapp_url }}" target="_blank" rel="noopener">💬 {{ "שליחה ב־WhatsApp" if is_hebrew else "Share on WhatsApp" }}</a>{% endif %}
+      <a class="btn secondary" href="{{ url_for('admin_printable_report', date_from=date_from or None, date_to=date_to or None, dish_slug=dish_filter or None) }}" target="_blank" rel="noopener">🖨️ {{ "דוח להדפסה / PDF" if is_hebrew else "Printable report" }}</a>
+      <textarea id="whatsapp-summary-text" hidden readonly>{{ whatsapp_summary }}</textarea>
+    </div>
     <div class="insights-grid">
       <div class="insight-box">
         <h3><span aria-hidden="true">★</span> {{ "מנות מובילות" if is_hebrew else "Top rated dishes" }}</h3>
@@ -385,6 +396,60 @@
     </form>
   </section>
 
+  <section class="card" id="suggestions">
+    <h2>💡 {{ "הצעות תלמידים למנות חדשות" if is_hebrew else "Student dish suggestions" }}</h2>
+    <p class="muted small">{{ "תלמידים יכולים להציע מנות שחסרות להם בסקר. אפשר לאשר ולהוסיף ישירות לקטלוג או לדחות." if is_hebrew else "Students can suggest missing dishes from the survey. Approve to add straight to the catalog, or dismiss." }}</p>
+    {% if pending_suggestions %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>{{ "הצעה (עברית)" if is_hebrew else "Hebrew name" }}</th>
+            <th>{{ "שם באנגלית" if is_hebrew else "English name" }}</th>
+            <th>{{ "סוג" if is_hebrew else "Type" }}</th>
+            <th>{{ "נשלח" if is_hebrew else "Submitted" }}</th>
+            <th>{{ "פעולה" if is_hebrew else "Action" }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in pending_suggestions %}
+          <tr>
+            <td data-label="{{ 'עברית' if is_hebrew else 'Hebrew' }}">
+              <form id="approve-sug-{{ item.id }}" method="post" action="{{ url_for('approve_dish_suggestion', suggestion_id=item.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              </form>
+              <input form="approve-sug-{{ item.id }}" name="name_he" value="{{ item.dish_name }}" required maxlength="160">
+            </td>
+            <td data-label="{{ 'אנגלית' if is_hebrew else 'English' }}">
+              <input form="approve-sug-{{ item.id }}" name="name_en" value="{{ item.dish_name }}" required maxlength="160">
+            </td>
+            <td data-label="{{ 'סוג' if is_hebrew else 'Type' }}">
+              <select form="approve-sug-{{ item.id }}" name="diet_type">
+                {% for key, labels in diet_types.items() %}
+                <option value="{{ key }}" {% if item.diet_type == key %}selected{% endif %}>{{ labels[1] if is_hebrew else labels[0] }}</option>
+                {% endfor %}
+              </select>
+            </td>
+            <td data-label="{{ 'נשלח' if is_hebrew else 'Submitted' }}">{{ item.time }}</td>
+            <td data-label="{{ 'פעולה' if is_hebrew else 'Action' }}">
+              <div class="suggestion-actions">
+                <button form="approve-sug-{{ item.id }}" class="btn" type="submit">{{ "אישור והוספה" if is_hebrew else "Approve" }}</button>
+                <form method="post" action="{{ url_for('dismiss_dish_suggestion', suggestion_id=item.id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button class="btn secondary" type="submit">{{ "דחייה" if is_hebrew else "Dismiss" }}</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="muted small">{{ "אין כרגע הצעות ממתינות." if is_hebrew else "No pending dish suggestions right now." }}</p>
+    {% endif %}
+  </section>
+
   <section class="card" id="dish-catalog">
     <h2>{{ "ניהול קטלוג מנות" if is_hebrew else "Dish catalog" }}</h2>
     <p class="muted small">{{ "הוסיפו מנות חדשות, תקנו שמות, או הסתירו מנות זמנית מהסקר בלי למחוק היסטוריית דירוגים." if is_hebrew else "Add new dishes, fix names, or hide dishes from the survey without losing historical ratings." }}</p>
@@ -551,10 +616,14 @@
           <div class="field"><label for="reset-confirm">{{ "הקלידו RESET (או איפוס) לאישור" if is_hebrew else "Type RESET to confirm" }}</label><input id="reset-confirm" name="confirm_text" required autocomplete="off" placeholder="RESET"></div>
           <div class="field"><label for="reset-password">{{ "סיסמת מנהל-על" if is_hebrew else "Superadmin password" }}</label><input id="reset-password" name="password" type="password" required autocomplete="current-password"></div>
         </div>
-        <button class="btn danger" type="submit">{{ "מחיקת כל נתוני המשוב" if is_hebrew else "Clear all feedback data" }}</button>
+        <div class="danger-actions">
+          <button class="btn danger" type="submit">{{ "מחיקת כל נתוני המשוב" if is_hebrew else "Clear all feedback data" }}</button>
+          <a class="btn secondary" href="{{ url_for('admin_export_csv') }}">📥 {{ "הורדת גיבוי CSV לפני איפוס" if is_hebrew else "Download CSV backup first" }}</a>
+        </div>
       </form>
     </div>
     {% endif %}
   </section>
 </div>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='admin-dashboard.js') }}" defer></script>{% endblock %}
