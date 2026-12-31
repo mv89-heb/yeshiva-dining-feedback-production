@@ -1,7 +1,16 @@
 """Versioned, idempotent additive schema migrations safe for live PostgreSQL and SQLite."""
 from sqlalchemy import inspect, text
 
-from dining_app.models import SchemaMigration, SurveyRound, db, get_active_survey_round, seed_default_dishes
+from dining_app.models import (
+    Dish,
+    MenuTemplate,
+    SchemaMigration,
+    SurveyRound,
+    db,
+    get_active_survey_round,
+    seed_default_dishes,
+    seed_default_menu_templates,
+)
 
 
 def _column_exists(table_name, column_name):
@@ -73,6 +82,35 @@ def _mig_006_survey_rounds():
         )
 
 
+def _mig_007_organizer_and_ux_upgrades():
+    from dining_app.catalog import DEFAULT_DISH_TAGS
+
+    if not _column_exists("dishes", "tags"):
+        if db.engine.dialect.name == "postgresql":
+            db.session.execute(text("ALTER TABLE dishes ADD COLUMN IF NOT EXISTS tags VARCHAR(160) NOT NULL DEFAULT ''"))
+        else:
+            db.session.execute(text("ALTER TABLE dishes ADD COLUMN tags VARCHAR(160) NOT NULL DEFAULT ''"))
+
+    for col, col_type in (
+        ("pinned_slugs_snapshot", "VARCHAR(1000) NOT NULL DEFAULT ''"),
+        ("expected_participants", "TEXT NOT NULL DEFAULT ''"),
+        ("responded_participants", "TEXT NOT NULL DEFAULT ''"),
+    ):
+        if not _column_exists("survey_rounds", col):
+            if db.engine.dialect.name == "postgresql":
+                db.session.execute(text(f"ALTER TABLE survey_rounds ADD COLUMN IF NOT EXISTS {col} {col_type}"))
+            else:
+                db.session.execute(text(f"ALTER TABLE survey_rounds ADD COLUMN {col} {col_type}"))
+
+    # Populate helpful default tags (vegetarian / gluten_free) on seeded dishes that have none yet.
+    for dish in Dish.query.filter_by(tags="").all():
+        default_tag = DEFAULT_DISH_TAGS.get(dish.slug)
+        if default_tag:
+            dish.tags = default_tag
+
+    seed_default_menu_templates()
+
+
 MIGRATIONS = [
     ("001_nullable_legacy_ratings", _mig_001_nullable_legacy_ratings),
     ("002_dish_rating_reason_tags", _mig_002_dish_rating_reason_tags),
@@ -80,6 +118,7 @@ MIGRATIONS = [
     ("004_dish_pinned_date", _mig_004_dish_pinned_date),
     ("005_dish_suggestions_table", _mig_005_dish_suggestions_table),
     ("006_survey_rounds", _mig_006_survey_rounds),
+    ("007_organizer_and_ux_upgrades", _mig_007_organizer_and_ux_upgrades),
 ]
 
 
@@ -93,5 +132,6 @@ def run_schema_migrations():
         fn()
         db.session.add(SchemaMigration(version=version))
         db.session.commit()
-    # Always verify catalog typo fixes and ensure dishes exist on fresh test DBs.
+    # Always verify catalog typo fixes and ensure dishes/templates exist on fresh test DBs.
     seed_default_dishes()
+    seed_default_menu_templates()

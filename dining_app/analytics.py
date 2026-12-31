@@ -97,6 +97,148 @@ def _format_dish_reasons(reason_tags_str, is_he):
     return [_format_reason_label(code, is_he) for code in reason_tags_str.split(",") if code]
 
 
+EXCEPTION_KEYWORD_GROUPS = [
+    ("vegetarian", "Vegetarian", "צמחוני", ("צמחונ", "vegetar")),
+    ("vegan", "Vegan", "טבעוני", ("טבעונ", "vegan")),
+    ("gluten_free", "Gluten-free", "ללא גלוטן", ("גלוטן", "צליאק", "gluten", "celiac")),
+    ("allergy", "Allergy / Sensitivity", "רגישות / אלרגיה", ("אלרג", "רגישות", "בוטנ", "אגוז", "לקטוז", "allerg", "lactose", "nut")),
+    ("kosher", "Kashrut note", "הערת כשרות", ("כשרות", "בד\"ץ", "בדץ", "מהדרין", "גלאט", "kosher", "glatt")),
+    ("sauce_side", "Sauce / Spice note", "רוטב / חריפות", ("רוטב בצד", "חריף", "פיקנטי", "בלי רוטב", "sauce on side", "spicy")),
+]
+
+
+def _summarize_kitchen_exceptions(feedback_query, dish_base, dish_labels, is_he):
+    """Aggregate special dietary notes, student comments, and reported dish issues."""
+    comment_rows = (
+        feedback_query.filter(Feedback.comments != "")
+        .order_by(Feedback.created_at.desc())
+        .limit(100)
+        .all()
+    )
+    keyword_counts = Counter()
+    special_notes = []
+    comment_ids = [r.id for r in comment_rows]
+    dishes_by_fb = {}
+    if comment_ids:
+        for dr in DishRating.query.filter(DishRating.feedback_id.in_(comment_ids)).all():
+            he_name, en_name, _diet = dish_labels.get(dr.dish_slug, (dr.dish_slug, dr.dish_slug, "meat"))
+            dishes_by_fb.setdefault(dr.feedback_id, []).append(he_name if is_he else en_name)
+
+    for row in comment_rows:
+        text = (row.comments or "").strip()
+        if not text:
+            continue
+        low = text.lower()
+        matched_labels = []
+        for code, en_lbl, he_lbl, needles in EXCEPTION_KEYWORD_GROUPS:
+            if any(needle in low for needle in needles):
+                keyword_counts[code] += 1
+                matched_labels.append(he_lbl if is_he else en_lbl)
+        special_notes.append({
+            "date": row.meal_date.strftime("%d/%m/%Y"),
+            "dishes": ", ".join(dishes_by_fb.get(row.id, [])),
+            "text": text,
+            "tags": matched_labels,
+        })
+
+    issue_counts = Counter()
+    for (reason_tags,) in dish_base.filter(DishRating.reason_tags != "").with_entities(DishRating.reason_tags).all():
+        for code in reason_tags.split(","):
+            if code in DISH_REASON_MAP:
+                issue_counts[code] += 1
+
+    dietary_summary = [
+        {
+            "code": code,
+            "label": he_lbl if is_he else en_lbl,
+            "count": keyword_counts[code],
+        }
+        for code, en_lbl, he_lbl, _needles in EXCEPTION_KEYWORD_GROUPS
+        if keyword_counts[code] > 0
+    ]
+    issue_summary = [
+        {
+            "code": code,
+            "label": _format_reason_label(code, is_he),
+            "count": count,
+        }
+        for code, count in issue_counts.most_common()
+    ]
+    return {
+        "dietary_summary": dietary_summary,
+        "issue_summary": issue_summary,
+        "special_notes": special_notes,
+        "total_notes": len(special_notes),
+    }
+
+
+def compute_quality_drops(dish_labels, is_he=True):
+    """Detect dishes whose average dropped >= 0.5 stars in the latest round vs the prior round."""
+    rounds = SurveyRound.query.order_by(SurveyRound.id.desc()).limit(2).all()
+    if len(rounds) < 2:
+        return []
+    curr_round, prev_round = rounds[0], rounds[1]
+
+    def _round_stats(rid):
+        rows = (
+            db.session.query(
+                DishRating.dish_slug,
+                func.avg(DishRating.rating),
+                func.count(DishRating.id),
+            )
+            .join(Feedback, Feedback.id == DishRating.feedback_id)
+            .filter(Feedback.survey_round_id == rid)
+            .group_by(DishRating.dish_slug)
+            .all()
+        )
+        return {slug: (float(avg), int(cnt)) for slug, avg, cnt in rows}
+
+    curr_map = _round_stats(curr_round.id)
+    prev_map = _round_stats(prev_round.id)
+    drops = []
+    for slug, (curr_avg, curr_cnt) in curr_map.items():
+        if slug not in prev_map:
+            continue
+        prev_avg, prev_cnt = prev_map[slug]
+        delta = round(curr_avg - prev_avg, 2)
+        if delta <= -0.5:
+            he_name, en_name, _diet = dish_labels.get(slug, (slug, slug, "meat"))
+            reason_rows = (
+                db.session.query(DishRating.reason_tags)
+                .join(Feedback, Feedback.id == DishRating.feedback_id)
+                .filter(
+                    Feedback.survey_round_id == curr_round.id,
+                    DishRating.dish_slug == slug,
+                    DishRating.reason_tags != "",
+                )
+                .all()
+            )
+            reason_counter = Counter()
+            for (rtags,) in reason_rows:
+                for code in rtags.split(","):
+                    if code in DISH_REASON_MAP:
+                        reason_counter[code] += 1
+            top_reason = (
+                _format_reason_label(reason_counter.most_common(1)[0][0], is_he)
+                if reason_counter
+                else ""
+            )
+            drops.append({
+                "slug": slug,
+                "name": he_name if is_he else en_name,
+                "prev_avg": prev_avg,
+                "curr_avg": curr_avg,
+                "delta": delta,
+                "curr_count": curr_cnt,
+                "prev_count": prev_cnt,
+                "top_reason": top_reason,
+                "curr_round_id": curr_round.id,
+                "prev_round_id": prev_round.id,
+            })
+    drops.sort(key=lambda item: (item["delta"], -item["curr_count"]))
+    return drops[:5]
+
+
 def compute_dashboard_analytics(filters):
     """Compute filtered overview metrics, dish insights, 7-day trends, and paginated submissions."""
     is_he = session.get("language", "en") == "he"
@@ -286,6 +428,9 @@ def compute_dashboard_analytics(filters):
         for item in recent
     )
 
+    kitchen_exceptions = _summarize_kitchen_exceptions(feedback_query, dish_base, dish_labels, is_he)
+    quality_drops = compute_quality_drops(dish_labels, is_he=is_he)
+
     return {
         "total": total,
         "averages": averages,
@@ -294,6 +439,8 @@ def compute_dashboard_analytics(filters):
         "dish_results": dish_results,
         "top_dishes": top_dishes,
         "attention_dishes": attention_dishes,
+        "kitchen_exceptions": kitchen_exceptions,
+        "quality_drops": quality_drops,
         "trend_days": trend_days,
         "trend_delta": trend_delta,
         "recent": recent,
@@ -366,7 +513,7 @@ def build_feedback_csv(filters):
 
 
 def build_whatsapp_summary(analytics, filters, is_he=True):
-    """Build a ready-to-share WhatsApp summary for kitchen staff and management."""
+    """Build a practical, ready-to-share kitchen & order summary for WhatsApp."""
     date_from = filters.get("date_from_raw")
     date_to = filters.get("date_to_raw")
     if date_from and date_to:
@@ -382,46 +529,88 @@ def build_whatsapp_summary(analytics, filters, is_he=True):
     dish_count = analytics["dish_rating_count"]
     avg = analytics["dish_rating_avg"]
     avg_str = f"{avg:.2f}/5" if avg is not None else "—"
+    dish_results = sorted(analytics.get("dish_results", []), key=lambda item: (-item["count"], -item["average"]))
+    exceptions = analytics.get("kitchen_exceptions") or {}
 
     if is_he:
         lines = [
-            f"*סיכום דירוג מנות — חדר האוכל בישיבה* ({period})",
-            f"{total} משובים · {dish_count} דירוגי מנות · ממוצע כללי: *{avg_str}*",
+            f"*סיכום להזמנה ולמטבח — חדר האוכל בישיבה* ({period})",
+            f"{total} מצביעים · {dish_count} דירוגי מנות · ממוצע כללי: *{avg_str}*",
         ]
-        if analytics["top_dishes"]:
+        if dish_results:
             lines.append("")
-            lines.append("*המנות הכי אהובות:*")
-            for item in analytics["top_dishes"]:
-                lines.append(f"- {item['name']}: {item['average']:.2f}/5 ({item['count']} דירוגים)")
+            lines.append("*פירוט כמויות ודירוגים לפי מנה:*")
+            for item in dish_results:
+                lines.append(f"- {item['name']} – {item['count']} (ממוצע {item['average']:.1f}/5)")
         if analytics["attention_dishes"]:
             lines.append("")
             lines.append("*דורש תשומת לב:*")
             for item in analytics["attention_dishes"]:
                 reasons = f" — {item['top_reasons']}" if item.get("top_reasons") else ""
-                lines.append(f"- {item['name']}: {item['average']:.2f}/5 ({item['count']} דירוגים){reasons}")
-        if not analytics["top_dishes"] and not analytics["attention_dishes"]:
+                lines.append(f"- {item['name']}: {item['average']:.2f}/5 ({item['count']}){reasons}")
+        if exceptions.get("dietary_summary") or exceptions.get("special_notes"):
+            lines.append("")
+            lines.append("*חריגות והערות מיוחדות:*")
+            if exceptions.get("dietary_summary"):
+                summary_parts = [f"{item['label']}: {item['count']}" for item in exceptions["dietary_summary"]]
+                lines.append("ריכוז: " + " · ".join(summary_parts))
+            for note in exceptions.get("special_notes", [])[:10]:
+                prefix = f"[{note['dishes']}] " if note.get("dishes") else ""
+                lines.append(f"- {prefix}{note['text']}")
+        if not dish_results:
             lines.append("")
             lines.append("עדיין אין דירוגי מנות בטווח שנבחר.")
     else:
         lines = [
-            f"*Yeshiva Dining — Dish Ratings Summary* ({period})",
-            f"{total} responses · {dish_count} dish ratings · Overall avg: *{avg_str}*",
+            f"*Kitchen & Order Summary — Yeshiva Dining* ({period})",
+            f"{total} voters · {dish_count} dish ratings · Overall avg: *{avg_str}*",
         ]
-        if analytics["top_dishes"]:
+        if dish_results:
             lines.append("")
-            lines.append("*Top rated dishes:*")
-            for item in analytics["top_dishes"]:
-                lines.append(f"- {item['name']}: {item['average']:.2f}/5 ({item['count']} ratings)")
+            lines.append("*Dish totals & ratings:*")
+            for item in dish_results:
+                lines.append(f"- {item['name']} – {item['count']} (avg {item['average']:.1f}/5)")
         if analytics["attention_dishes"]:
             lines.append("")
             lines.append("*Needs attention:*")
             for item in analytics["attention_dishes"]:
                 reasons = f" — {item['top_reasons']}" if item.get("top_reasons") else ""
-                lines.append(f"- {item['name']}: {item['average']:.2f}/5 ({item['count']} ratings){reasons}")
-        if not analytics["top_dishes"] and not analytics["attention_dishes"]:
+                lines.append(f"- {item['name']}: {item['average']:.2f}/5 ({item['count']}){reasons}")
+        if exceptions.get("dietary_summary") or exceptions.get("special_notes"):
+            lines.append("")
+            lines.append("*Special requests & exceptions:*")
+            if exceptions.get("dietary_summary"):
+                summary_parts = [f"{item['label']}: {item['count']}" for item in exceptions["dietary_summary"]]
+                lines.append("Summary: " + " · ".join(summary_parts))
+            for note in exceptions.get("special_notes", [])[:10]:
+                prefix = f"[{note['dishes']}] " if note.get("dishes") else ""
+                lines.append(f"- {prefix}{note['text']}")
+        if not dish_results:
             lines.append("")
             lines.append("No dish ratings recorded in this range yet.")
     return "\n".join(lines)
+
+
+def build_reminder_message(pending_names, survey_url, round_label="", ends_str=None, is_he=True):
+    """Build a targeted WhatsApp reminder addressed only to people who have not voted yet."""
+    if not pending_names:
+        return ""
+    names_str = ", ".join(pending_names)
+    if is_he:
+        title = f"תזכורת קצרה לסקר {round_label}" if round_label else "תזכורת קצרה לסקר האוכל"
+        closing = f" (נסגר ב־{ends_str})" if ends_str else ""
+        return (
+            f"היי {names_str},\n"
+            f"{title}{closing} — לוקח פחות מ־30 שניות:\n"
+            f"{survey_url}"
+        )
+    title = f"Quick reminder for {round_label}" if round_label else "Quick reminder for the dining survey"
+    closing = f" (closes at {ends_str})" if ends_str else ""
+    return (
+        f"Hi {names_str},\n"
+        f"{title}{closing} — takes under 30 seconds:\n"
+        f"{survey_url}"
+    )
 
 
 def compute_survey_history():

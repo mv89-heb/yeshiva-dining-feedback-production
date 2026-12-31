@@ -509,5 +509,15 @@ class AnonymousSubmissionLimitTests(unittest.TestCase):
             self.assertEqual(icon.status_code, 200)
             self.assertIn(b"<svg", icon.data)
 
+    def test_self_hosted_heebo_font_is_served_with_cache_headers(self):
+        with self.client.get("/static/fonts/heebo.css") as css:
+            self.assertEqual(css.status_code, 200)
+            self.assertIn(b"Heebo", css.data)
+            self.assertIn("immutable", css.headers.get("Cache-Control", ""))
+        with self.client.get("/static/fonts/heebo-hebrew.woff2") as font:
+            self.assertEqual(font.status_code, 200)
+            self.assertGreater(len(font.data), 5000)
+            self.assertIn("immutable", font.headers.get("Cache-Control", ""))
+
 if __name__ == "__main__":
     unittest.main()

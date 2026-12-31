@@ -30,23 +30,23 @@
   <a class="btn thanks-home" href="{{ url_for('index') }}">{{ "Done" if not is_hebrew else "סיום" }}</a>
 </section>
 <style>
-.thanks-screen{position:relative;overflow:hidden;max-width:640px;margin:1.2rem auto;padding:clamp(2rem,7vw,3.4rem) clamp(1.1rem,5vw,2.6rem);border:1.5px solid #d5e6d7;border-radius:30px;background:radial-gradient(ellipse at 50% 0%,rgba(244,193,98,.16),transparent 52%),linear-gradient(180deg,#fffefa 0%,#f6faf3 100%);text-align:center;box-shadow:0 24px 65px rgba(18,59,50,.11)}
-.thanks-tag{display:inline-flex;border:1px solid #d5e6d8;border-radius:999px;background:#edf7ef;padding:.4rem .82rem;color:#1e6246;font-size:.7rem;letter-spacing:.12em;font-weight:900}
-.thanks-screen h1{font-size:clamp(2.1rem,7vw,3.3rem);line-height:1.05;letter-spacing:-.05em;margin:.95rem 0;color:#11382b}
-.thanks-copy{max-width:40ch;margin:0 auto;color:#52665b;font-size:1.02rem;line-height:1.72}
-.thanks-status{display:flex;align-items:center;justify-content:center;margin:1.35rem auto 1.2rem;padding:.8rem 1rem;border:1px solid #d5e8d8;border-radius:15px;background:#eff8f1;color:#1f563c;font-size:.86rem;font-weight:750}
-.weekly-board{margin:0 auto 1.45rem;padding:1rem 1.05rem;border:1.5px solid #ead8ac;border-radius:20px;background:linear-gradient(145deg,#fffdf5 0%,#fbf6e7 100%);text-align:start}
-.board-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.4rem;margin-bottom:.7rem;color:#173d2f;font-size:.9rem}
-.board-count{padding:.18rem .6rem;border-radius:999px;background:#f5e6bf;color:#7a4f0c;font-size:.74rem;font-weight:850}
-.board-list{list-style:none;margin:0;padding:0;display:grid;gap:.48rem}
-.board-list li{display:flex;align-items:center;justify-content:space-between;gap:.55rem;padding:.52rem .72rem;border-radius:12px;background:#fff;border:1px solid #ede2c6;font-size:.86rem;min-width:0}
-.board-rank{flex:0 0 auto;font-weight:900;color:#8c5b14}
-.board-dish{flex:1 1 auto;min-width:0;font-weight:800;color:#1d3b2d;overflow-wrap:anywhere}
-.board-score{flex:0 0 auto;font-weight:850;color:#915a0c;white-space:nowrap}
-.board-score small{font-weight:700;color:#76867b}
-.thanks-home{min-width:190px;background:linear-gradient(135deg,#155942 0%,#1f7a58 100%);border-color:#155942}
+.thanks-screen{position:relative;overflow:hidden;max-width:620px;margin:1.25rem auto;padding:clamp(2rem,6vw,3rem) clamp(1.25rem,5vw,2.4rem);border:1px solid var(--line);border-radius:16px;background:#FFFFFF;text-align:center;box-shadow:var(--shadow)}
+.thanks-tag{display:inline-flex;border-radius:999px;background:var(--ok-bg);padding:.32rem .8rem;color:var(--ok-ink);font-size:.76rem;font-weight:600}
+.thanks-screen h1{font-size:clamp(1.85rem,5vw,2.5rem);line-height:1.2;letter-spacing:0;font-weight:700;margin:.85rem 0 .65rem;color:var(--ink)}
+.thanks-copy{max-width:42ch;margin:0 auto;color:var(--muted);font-size:.98rem;line-height:1.7}
+.thanks-status{display:flex;align-items:center;justify-content:center;margin:1.25rem auto 1.2rem;padding:.75rem 1rem;border:1px solid #BBF7D0;border-radius:12px;background:var(--ok-bg);color:var(--ok-ink);font-size:.86rem;font-weight:600}
+.weekly-board{margin:0 auto 1.4rem;padding:1rem 1.05rem;border:1px solid var(--line);border-radius:14px;background:#F8FAFC;text-align:start}
+.board-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.4rem;margin-bottom:.7rem;color:var(--ink);font-size:.9rem}
+.board-count{padding:.18rem .6rem;border-radius:999px;background:#F0FDFA;color:var(--forest);font-size:.74rem;font-weight:600}
+.board-list{list-style:none;margin:0;padding:0;display:grid;gap:.45rem}
+.board-list li{display:flex;align-items:center;justify-content:space-between;gap:.55rem;padding:.55rem .75rem;border-radius:10px;background:#FFFFFF;border:1px solid var(--line);font-size:.86rem;min-width:0}
+.board-rank{flex:0 0 auto;font-weight:700;color:var(--forest)}
+.board-dish{flex:1 1 auto;min-width:0;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.board-score{flex:0 0 auto;font-weight:700;color:var(--forest);white-space:nowrap}
+.board-score small{font-weight:500;color:var(--muted)}
+.thanks-home{min-width:190px;background:var(--forest);border-color:var(--forest)}
 @media(max-width:700px){
-  .thanks-screen{width:100%;max-width:100%;min-width:0;padding:1.5rem 1rem;border-radius:22px}
+  .thanks-screen{width:100%;max-width:100%;min-width:0;padding:1.5rem 1rem;border-radius:14px}
   .weekly-board{padding:.85rem}
 }
 </style>

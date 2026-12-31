@@ -17,6 +17,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from dining_app.analytics import (
     build_feedback_csv,
+    build_reminder_message,
     build_whatsapp_summary,
     compute_dashboard_analytics,
     compute_survey_history,
@@ -26,6 +27,8 @@ from dining_app.analytics import (
 from dining_app.catalog import (
     DIET_TYPES,
     DISH_CATALOG_SEED,
+    DISH_EXTRA_TAG_MAP,
+    DISH_EXTRA_TAGS,
     DISH_GROUPS,
     DISH_REASON_MAP,
     DISH_REASON_TAGS,
@@ -53,6 +56,7 @@ from dining_app.models import (
     DishRating,
     DishSuggestion,
     Feedback,
+    MenuTemplate,
     PortionRating,
     SchemaMigration,
     SurveyRound,
@@ -62,7 +66,10 @@ from dining_app.models import (
     get_active_survey_round,
     get_all_dish_labels,
     get_today_dish_activity,
+    parse_name_lines,
+    round_participation_status,
     seed_default_dishes,
+    seed_default_menu_templates,
     survey_round_state,
 )
 from dining_app.security import (
@@ -143,7 +150,10 @@ def secure_headers(response):
         "Content-Security-Policy",
         "default-src 'self'; style-src 'self' 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'",
     )
-    response.headers.setdefault("Cache-Control", "no-store")
+    if request.path.startswith("/static/fonts/"):
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    else:
+        response.headers.setdefault("Cache-Control", "no-store")
     if request.path.startswith(("/admin", "/api/admin")):
         response.headers.setdefault("X-Robots-Tag", "noindex, nofollow")
     return response
@@ -213,6 +223,8 @@ def common_template_values():
         "has_featured_dishes": any(d.get("featured") for d in active_dishes),
         "dish_groups": DISH_GROUPS,
         "dish_reason_tags": DISH_REASON_TAGS,
+        "dish_extra_tags": DISH_EXTRA_TAGS,
+        "dish_extra_tag_map": DISH_EXTRA_TAG_MAP,
         "diet_types": DIET_TYPES,
     }
 
@@ -220,6 +232,12 @@ def common_template_values():
 @app.get("/")
 def index():
     return render_template("index.html")
+
+
+@app.get("/s/<int:round_id>")
+def direct_survey_link(round_id):
+    """Short, passwordless direct link to the voting page for sharing on WhatsApp."""
+    return redirect(url_for("feedback"))
 
 
 @app.post("/language")
@@ -611,7 +629,9 @@ def dashboard_response():
     filters = parse_dashboard_filters()
     analytics = compute_dashboard_analytics(filters) if can_view else {
         "total": 0, "averages": {}, "dish_rating_count": 0, "dish_rating_avg": None,
-        "dish_results": [], "top_dishes": [], "attention_dishes": [], "trend_days": [],
+        "dish_results": [], "top_dishes": [], "attention_dishes": [],
+        "kitchen_exceptions": {"dietary_summary": [], "issue_summary": [], "special_notes": [], "total_notes": 0},
+        "quality_drops": [], "trend_days": [],
         "trend_delta": None, "recent": [], "recent_portions": {}, "recent_dishes": {},
         "recent_times": {}, "has_legacy_rows": False, "page": 1, "total_pages": 1,
         "preset_today": current_israel_now().date().isoformat(), "preset_7d": "", "preset_30d": "",
@@ -619,12 +639,16 @@ def dashboard_response():
 
     if can_manage and Dish.query.first() is None:
         seed_default_dishes()
+    if can_manage and MenuTemplate.query.first() is None:
+        seed_default_menu_templates()
     managed_dishes = Dish.query.order_by(Dish.is_active.desc(), Dish.sort_order.asc(), Dish.id.asc()).all() if can_manage else []
     today_pinned_slugs, today_dish_counts = get_today_dish_activity() if can_manage else (set(), {})
+    is_he = session.get("language", "en") == "he"
+    all_labels = get_all_dish_labels()
     pin_dish_options = [
         {
             "slug": d.slug,
-            "name": d.name_he if session.get("language", "en") == "he" else d.name_en,
+            "name": d.name_he if is_he else d.name_en,
             "pinned": d.slug in today_pinned_slugs,
             "today_count": today_dish_counts.get(d.slug, 0),
         }
@@ -632,15 +656,43 @@ def dashboard_response():
         if d.is_active
     ]
 
+    menu_templates = []
+    if can_manage:
+        for tpl in MenuTemplate.query.order_by(MenuTemplate.id.asc()).all():
+            slugs = [s for s in (tpl.dish_slugs or "").split(",") if s]
+            dish_names = [
+                (all_labels[s][0] if is_he else all_labels[s][1]) if s in all_labels else s
+                for s in slugs
+            ]
+            menu_templates.append({
+                "id": tpl.id,
+                "name": tpl.name,
+                "slugs": slugs,
+                "dish_names": dish_names,
+                "default_duration": tpl.default_duration or "unlimited",
+            })
+
     active_round = get_active_survey_round(create_if_missing=True)
     active_state, active_starts, active_ends = survey_round_state(active_round)
     active_round_votes = Feedback.query.filter_by(survey_round_id=active_round.id).count() if active_round else 0
     survey_history = compute_survey_history() if can_view else []
     active_starts_input = active_starts.astimezone(ISRAEL_TZ).strftime("%Y-%m-%dT%H:%M") if active_starts else ""
     active_ends_input = active_ends.astimezone(ISRAEL_TZ).strftime("%Y-%m-%dT%H:%M") if active_ends else ""
+    active_ends_iso = active_ends.isoformat() if active_ends else ""
+    direct_survey_url = public_feedback_url()
+    participation = round_participation_status(active_round) if can_manage else {"expected": [], "responded": [], "pending": [], "pct": 0}
+    ends_display = format_israel_datetime(active_ends) if active_ends else None
+    reminder_message = build_reminder_message(
+        participation["pending"],
+        direct_survey_url,
+        round_label=active_round.label if active_round else "",
+        ends_str=ends_display,
+        is_he=is_he,
+    ) if can_manage else ""
+    reminder_whatsapp_url = ("https://wa.me/?text=" + quote(reminder_message)) if reminder_message else ""
     filter_dish_options = [
-        (slug, labels[0] if session.get("language", "en") == "he" else labels[1])
-        for slug, labels in get_all_dish_labels().items()
+        (slug, labels[0] if is_he else labels[1])
+        for slug, labels in all_labels.items()
     ]
     filter_dish_options.sort(key=lambda item: item[1])
 
@@ -656,7 +708,7 @@ def dashboard_response():
             for s in DishSuggestion.query.filter_by(status="pending").order_by(DishSuggestion.created_at.desc()).limit(50).all()
         ]
 
-    whatsapp_summary = build_whatsapp_summary(analytics, filters, is_he=(session.get("language", "en") == "he")) if can_view else ""
+    whatsapp_summary = build_whatsapp_summary(analytics, filters, is_he=is_he) if can_view else ""
     whatsapp_url = ("https://wa.me/?text=" + quote(whatsapp_summary)) if whatsapp_summary else ""
 
     users = AdminUser.query.order_by(AdminUser.role.desc(), AdminUser.username.asc()).all() if can_manage else []
@@ -689,13 +741,19 @@ def dashboard_response():
         managed_dishes=managed_dishes,
         pin_dish_options=pin_dish_options,
         today_pinned_count=len(today_pinned_slugs),
+        menu_templates=menu_templates,
         pending_suggestions=pending_suggestions,
         whatsapp_summary=whatsapp_summary,
         whatsapp_url=whatsapp_url,
+        direct_survey_url=direct_survey_url,
+        participation=participation,
+        reminder_message=reminder_message,
+        reminder_whatsapp_url=reminder_whatsapp_url,
         active_round=active_round,
         active_round_state=active_state,
         active_round_starts_str=format_israel_datetime(active_starts) if active_starts else None,
-        active_round_ends_str=format_israel_datetime(active_ends) if active_ends else None,
+        active_round_ends_str=ends_display,
+        active_round_ends_iso=active_ends_iso,
         active_round_starts_input=active_starts_input,
         active_round_ends_input=active_ends_input,
         active_round_votes=active_round_votes,
@@ -802,6 +860,31 @@ def dismiss_dish_suggestion(suggestion_id):
     return redirect(url_for("admin_dashboard") + "#suggestions")
 
 
+@app.get("/api/admin/live-status")
+@permission_required("can_view_feedback")
+def admin_live_status():
+    """Lightweight JSON endpoint for live auto-refresh on the admin dashboard."""
+    if not os.environ.get("DATABASE_URL"):
+        return {"error": "unconfigured"}, 503
+    active_round = get_active_survey_round(create_if_missing=True)
+    state, _starts, ends = survey_round_state(active_round)
+    active_votes = Feedback.query.filter_by(survey_round_id=active_round.id).count() if active_round else 0
+    total_feedback = Feedback.query.count()
+    rating_count, rating_avg = db.session.query(db.func.count(DishRating.id), db.func.avg(DishRating.rating)).one()
+    part = round_participation_status(active_round)
+    return {
+        "round_id": active_round.id if active_round else None,
+        "state": state,
+        "active_round_votes": int(active_votes),
+        "total_feedback": int(total_feedback),
+        "dish_rating_count": int(rating_count or 0),
+        "dish_rating_avg": round(float(rating_avg), 2) if rating_avg is not None else None,
+        "pending_count": len(part["pending"]),
+        "expected_count": len(part["expected"]),
+        "ends_iso": ends.isoformat() if ends else "",
+    }
+
+
 @app.post("/admin/dishes/pin-today")
 @permission_required("can_manage_users")
 def pin_today_dishes():
@@ -810,13 +893,17 @@ def pin_today_dishes():
         seed_default_dishes()
     today = current_israel_now().date()
     selected = set(request.form.getlist("pinned_slug"))
-    pinned_count = 0
-    for dish in Dish.query.all():
+    pinned_slugs = []
+    for dish in Dish.query.order_by(Dish.sort_order.asc(), Dish.id.asc()).all():
         if dish.is_active and dish.slug in selected:
             dish.pinned_date = today
-            pinned_count += 1
+            pinned_slugs.append(dish.slug)
         elif dish.pinned_date is not None:
             dish.pinned_date = None
+    active_round = get_active_survey_round(create_if_missing=True)
+    if active_round is not None:
+        active_round.pinned_slugs_snapshot = ",".join(pinned_slugs)[:1000]
+    pinned_count = len(pinned_slugs)
     admin_audit(f"pinned {pinned_count} dishes for {today.isoformat()}")
     db.session.commit()
     if pinned_count:
@@ -832,6 +919,15 @@ def pin_today_dishes():
     return redirect(url_for("admin_dashboard") + "#today-pins")
 
 
+def _clean_dish_tags(raw_tags):
+    clean = []
+    for tag in raw_tags:
+        code = (tag or "").strip().lower()
+        if code in DISH_EXTRA_TAG_MAP and code not in clean:
+            clean.append(code)
+    return ",".join(clean)
+
+
 @app.post("/admin/dishes")
 @permission_required("can_manage_users")
 def create_admin_dish():
@@ -840,6 +936,7 @@ def create_admin_dish():
     name_he = request.form.get("name_he", "").strip()
     name_en = request.form.get("name_en", "").strip()
     diet_type = request.form.get("diet_type", "meat").strip().lower()
+    tags_str = _clean_dish_tags(request.form.getlist("dish_tags"))
     if not name_he or not name_en or len(name_he) > 160 or len(name_en) > 160:
         flash(translate("Provide both Hebrew and English dish names (up to 160 characters).", "יש להזין שם מנה בעברית ובאנגלית (עד 160 תווים)."), "error")
         return redirect(url_for("admin_dashboard") + "#dish-catalog")
@@ -852,6 +949,7 @@ def create_admin_dish():
         name_he=name_he,
         name_en=name_en,
         diet_type=diet_type,
+        tags=tags_str,
         is_active=True,
         sort_order=max_order + 10,
     ))
@@ -878,6 +976,8 @@ def update_admin_dish(dish_id):
     dish.name_he = name_he
     dish.name_en = name_en
     dish.diet_type = diet_type
+    if "tags_submitted" in request.form:
+        dish.tags = _clean_dish_tags(request.form.getlist("dish_tags"))
     dish.is_active = request.form.get("is_active") == "on"
     admin_audit("updated dish " + dish.slug)
     db.session.commit()
@@ -973,6 +1073,9 @@ def reset_survey_round():
     duration = request.form.get("duration", "unlimited").strip().lower()
     starts_utc, ends_utc = _compute_preset_window(duration if duration in {"30m", "60m", "120m", "today", "unlimited"} else "unlimited", now_utc)
 
+    today_pinned, _ = get_today_dish_activity()
+    pinned_snapshot = ",".join(sorted(today_pinned))[:1000]
+
     for prev in SurveyRound.query.filter_by(is_active=True).all():
         prev.is_active = False
         prev.closed_at = now_utc
@@ -983,6 +1086,7 @@ def reset_survey_round():
         ends_at=ends_utc,
         is_active=True,
         strict_single_vote=True,
+        pinned_slugs_snapshot=pinned_snapshot,
     )
     db.session.add(new_round)
     db.session.flush()
@@ -993,6 +1097,206 @@ def reset_survey_round():
         f"הסקר אופס ונפתח סבב חדש (#{new_round.id}). כל ההיסטוריה של הסקרים הקודמים נשמרה.",
     ), "success")
     return redirect(url_for("admin_dashboard", round_id=new_round.id) + "#survey-control")
+
+
+def _apply_pinned_slugs(slugs):
+    today = current_israel_now().date()
+    selected = set(slugs)
+    applied = []
+    for dish in Dish.query.order_by(Dish.sort_order.asc(), Dish.id.asc()).all():
+        if dish.is_active and dish.slug in selected:
+            dish.pinned_date = today
+            applied.append(dish.slug)
+        elif dish.pinned_date is not None:
+            dish.pinned_date = None
+    return applied
+
+
+@app.post("/admin/survey/<int:round_id>/clone")
+@permission_required("can_manage_users")
+def clone_survey_round(round_id):
+    """Duplicate a previous survey round (label, pinned dishes, and roster) into a fresh active round."""
+    source = db.session.get(SurveyRound, round_id)
+    if source is None:
+        abort(404)
+    now_utc = datetime.now(timezone.utc)
+    ends_utc = None
+    if source.starts_at and source.ends_at:
+        src_start = source.starts_at if source.starts_at.tzinfo else source.starts_at.replace(tzinfo=timezone.utc)
+        src_end = source.ends_at if source.ends_at.tzinfo else source.ends_at.replace(tzinfo=timezone.utc)
+        if src_end > src_start:
+            ends_utc = now_utc + (src_end - src_start)
+
+    for prev in SurveyRound.query.filter_by(is_active=True).all():
+        prev.is_active = False
+        prev.closed_at = now_utc
+
+    pinned_slugs = [s for s in (source.pinned_slugs_snapshot or "").split(",") if s]
+    applied_slugs = _apply_pinned_slugs(pinned_slugs) if pinned_slugs else []
+
+    new_round = SurveyRound(
+        label=source.label,
+        starts_at=now_utc,
+        ends_at=ends_utc,
+        is_active=True,
+        strict_single_vote=True,
+        pinned_slugs_snapshot=",".join(applied_slugs)[:1000],
+        expected_participants=source.expected_participants or "",
+        responded_participants="",
+    )
+    db.session.add(new_round)
+    db.session.flush()
+    admin_audit(f"cloned survey round #{source.id} -> #{new_round.id}")
+    db.session.commit()
+    flash(translate(
+        f"Cloned round #{source.id} into new active round #{new_round.id}.",
+        f"סבב #{source.id} שוכפל לסבב פעיל חדש (#{new_round.id}).",
+    ), "success")
+    return redirect(url_for("admin_dashboard", round_id=new_round.id) + "#survey-control")
+
+
+@app.post("/admin/survey/participants")
+@permission_required("can_manage_users")
+def update_survey_participants():
+    """Save the optional participant roster for tracking who has not voted yet in the active round."""
+    active_round = get_active_survey_round(create_if_missing=True)
+    raw = request.form.get("expected_participants", "")
+    names = parse_name_lines(raw)[:300]
+    active_round.expected_participants = "\n".join(names)
+    # Keep only responded names still in the roster
+    valid_keys = {n.casefold() for n in names}
+    kept_responded = [n for n in parse_name_lines(active_round.responded_participants) if n.casefold() in valid_keys]
+    active_round.responded_participants = "\n".join(kept_responded)
+    admin_audit(f"updated participant roster ({len(names)} names) round #{active_round.id}")
+    db.session.commit()
+    flash(translate(
+        f"Saved participant list ({len(names)} people) for round #{active_round.id}.",
+        f"רשימת המשתתפים נשמרה ({len(names)} שמות) עבור סבב #{active_round.id}.",
+    ), "success")
+    return redirect(url_for("admin_dashboard") + "#participation-tracker")
+
+
+@app.post("/admin/survey/participants/toggle")
+@permission_required("can_manage_users")
+def toggle_survey_participant():
+    """Mark or unmark a participant as having voted in the active round."""
+    active_round = get_active_survey_round(create_if_missing=True)
+    target = " ".join(request.form.get("participant_name", "").split()).strip()[:80]
+    expected = parse_name_lines(active_round.expected_participants)
+    matched = next((n for n in expected if n.casefold() == target.casefold()), None)
+    if matched is None:
+        flash(translate("Participant not found in this round.", "המשתתף לא נמצא ברשימת הסבב."), "error")
+        return redirect(url_for("admin_dashboard") + "#participation-tracker")
+    responded = parse_name_lines(active_round.responded_participants)
+    if any(n.casefold() == matched.casefold() for n in responded):
+        responded = [n for n in responded if n.casefold() != matched.casefold()]
+    else:
+        responded.append(matched)
+    active_round.responded_participants = "\n".join(responded)
+    admin_audit(f"toggled participant status round #{active_round.id}")
+    db.session.commit()
+    return redirect(url_for("admin_dashboard") + "#participation-tracker")
+
+
+@app.post("/admin/menu-templates")
+@permission_required("can_manage_users")
+def create_menu_template():
+    """Save selected or currently pinned dishes as a reusable menu template."""
+    name = " ".join(request.form.get("template_name", "").split()).strip()[:120]
+    duration = request.form.get("default_duration", "120m").strip().lower()
+    if duration not in {"30m", "60m", "120m", "today", "unlimited"}:
+        duration = "120m"
+    selected = request.form.getlist("template_slug")
+    if not selected:
+        today_pinned, _ = get_today_dish_activity()
+        selected = sorted(today_pinned)
+    valid_slugs = {d.slug for d in Dish.query.filter_by(is_active=True).all()}
+    clean_slugs = [s for s in selected if s in valid_slugs]
+    if len(name) < 2:
+        flash(translate("Give the menu template a name (at least 2 characters).", "יש להזין שם לתבנית (לפחות 2 תווים)."), "error")
+        return redirect(url_for("admin_dashboard") + "#menu-templates")
+    if not clean_slugs:
+        flash(translate("Pin or select at least one dish before saving a template.", "יש להצמיד או לבחור לפחות מנה אחת לפני שמירת תבנית."), "error")
+        return redirect(url_for("admin_dashboard") + "#menu-templates")
+    existing = MenuTemplate.query.filter_by(name=name).first()
+    if existing:
+        existing.dish_slugs = ",".join(clean_slugs)[:1000]
+        existing.default_duration = duration
+    else:
+        db.session.add(MenuTemplate(
+            name=name,
+            dish_slugs=",".join(clean_slugs)[:1000],
+            default_duration=duration,
+        ))
+    admin_audit(f"saved menu template {name[:60]}")
+    db.session.commit()
+    flash(translate(f"Menu template '{name}' saved.", f"התבנית '{name}' נשמרה בהצלחה."), "success")
+    return redirect(url_for("admin_dashboard") + "#menu-templates")
+
+
+@app.post("/admin/menu-templates/<int:template_id>/apply")
+@permission_required("can_manage_users")
+def apply_menu_template(template_id):
+    """Apply a reusable menu template: pin its dishes today and optionally start a fresh round."""
+    tpl = db.session.get(MenuTemplate, template_id)
+    if tpl is None:
+        abort(404)
+    if Dish.query.first() is None:
+        seed_default_dishes()
+    slugs = [s for s in (tpl.dish_slugs or "").split(",") if s]
+    applied = _apply_pinned_slugs(slugs)
+    start_round = request.form.get("start_round") == "1"
+    if start_round:
+        now_utc = datetime.now(timezone.utc)
+        starts_utc, ends_utc = _compute_preset_window(
+            tpl.default_duration if tpl.default_duration in {"30m", "60m", "120m", "today", "unlimited"} else "unlimited",
+            now_utc,
+        )
+        for prev in SurveyRound.query.filter_by(is_active=True).all():
+            prev.is_active = False
+            prev.closed_at = now_utc
+        new_round = SurveyRound(
+            label=tpl.name,
+            starts_at=starts_utc,
+            ends_at=ends_utc,
+            is_active=True,
+            strict_single_vote=True,
+            pinned_slugs_snapshot=",".join(applied)[:1000],
+        )
+        db.session.add(new_round)
+        db.session.flush()
+        admin_audit(f"applied template #{tpl.id} -> new round #{new_round.id}")
+        db.session.commit()
+        flash(translate(
+            f"Applied template '{tpl.name}' ({len(applied)} dishes) and opened round #{new_round.id}.",
+            f"התבנית '{tpl.name}' הופעלה ({len(applied)} מנות) ונפתח סבב חדש (#{new_round.id}).",
+        ), "success")
+        return redirect(url_for("admin_dashboard", round_id=new_round.id) + "#survey-control")
+
+    active_round = get_active_survey_round(create_if_missing=True)
+    if active_round is not None:
+        active_round.pinned_slugs_snapshot = ",".join(applied)[:1000]
+    admin_audit(f"applied template #{tpl.id} ({len(applied)} dishes)")
+    db.session.commit()
+    flash(translate(
+        f"Applied template '{tpl.name}' — pinned {len(applied)} dishes for today.",
+        f"התבנית '{tpl.name}' הוחלה — הוצמדו {len(applied)} מנות להיום.",
+    ), "success")
+    return redirect(url_for("admin_dashboard") + "#today-pins")
+
+
+@app.post("/admin/menu-templates/<int:template_id>/delete")
+@permission_required("can_manage_users")
+def delete_menu_template(template_id):
+    tpl = db.session.get(MenuTemplate, template_id)
+    if tpl is None:
+        abort(404)
+    name = tpl.name
+    db.session.delete(tpl)
+    admin_audit(f"deleted menu template {name[:60]}")
+    db.session.commit()
+    flash(translate(f"Deleted template '{name}'.", f"התבנית '{name}' נמחקה."), "info")
+    return redirect(url_for("admin_dashboard") + "#menu-templates")
 
 
 @app.post("/admin/security/unlock/<int:attempt_id>")

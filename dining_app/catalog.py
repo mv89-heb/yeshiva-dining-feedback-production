@@ -59,6 +59,38 @@ DIET_TYPES = {
     "parve": ("Parve", "פרווה"),
 }
 
+# Optional extra dish tags rendered as compact colored pills and filter chips.
+DISH_EXTRA_TAGS = [
+    ("vegetarian", "Vegetarian", "צמחוני"),
+    ("gluten_free", "Gluten-free", "ללא גלוטן"),
+    ("spicy", "Spicy", "פיקנטי"),
+    ("new", "New", "חדש"),
+]
+
+DISH_EXTRA_TAG_MAP = {code: (en, he) for code, en, he in DISH_EXTRA_TAGS}
+
+DEFAULT_DISH_TAGS = {
+    "potato-kugel": "vegetarian,gluten_free",
+    "pizza": "vegetarian",
+    "pasta-sauces": "vegetarian",
+    "falafel": "vegetarian",
+    "lasagna": "vegetarian",
+    "salmon": "gluten_free",
+    "eggroll": "vegetarian",
+    "grilled-cheese": "vegetarian",
+    "pizza-pockets": "vegetarian",
+    "baked-ziti": "vegetarian",
+    "ravioli": "vegetarian",
+    "grilled-pargit": "gluten_free",
+    "chicken-lettuce-salad": "gluten_free",
+}
+
+DEFAULT_MENU_TEMPLATES = [
+    ("ארוחת צהריים בשרית", "schnitzel,shawarma,grilled-pargit,beef-goulash", "120m"),
+    ("ארוחת ערב חלבית", "pizza,pasta-sauces,lasagna,ravioli", "120m"),
+    ("תפריט פרווה ודגים", "salmon,falafel,fish-chips,potato-kugel", "120m"),
+]
+
 # Student-friendly quick filter groups (more intuitive than raw diet types alone).
 DISH_GROUPS = [
     ("chicken", "Chicken & Schnitzel", "עוף ושניצל"),

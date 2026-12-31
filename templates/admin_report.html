@@ -3,19 +3,24 @@
 {% block head_extra %}
 <style>
 .report-actions{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.8rem;max-width:920px;margin:0 auto 1rem}
-.report-actions a{font-weight:750;text-decoration:none}
-.report-sheet{max-width:920px;margin:0 auto;padding:clamp(1.25rem,3.5vw,2.4rem);border:1px solid #dce6dc;border-radius:24px;background:#fffefa;box-shadow:0 16px 40px rgba(18,59,50,.08)}
-.report-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:.8rem;padding-bottom:1rem;border-bottom:2px solid #123b32;margin-bottom:1.2rem}
-.report-head h1{margin:0;font-size:clamp(1.5rem,3.5vw,2.2rem);color:#123b32}
-.report-meta{font-size:.84rem;color:#5a6d62}
+.report-actions a{font-weight:600;text-decoration:none}
+.report-sheet{max-width:920px;margin:0 auto;padding:clamp(1.25rem,3.5vw,2.4rem);border:1px solid var(--line);border-radius:16px;background:#FFFFFF;box-shadow:var(--shadow)}
+.report-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:.8rem;padding-bottom:1rem;border-bottom:2px solid var(--forest);margin-bottom:1.2rem}
+.report-head h1{margin:0;font-size:clamp(1.45rem,3.2vw,2rem);color:var(--ink)}
+.report-meta{font-size:.84rem;color:var(--muted)}
 .report-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem;margin-bottom:1.25rem}
-.report-kpi{padding:.9rem 1rem;border:1px solid #dde6dd;border-radius:14px;background:#f7faf6}
-.report-kpi small{display:block;font-size:.76rem;color:#5d7064;font-weight:700}
-.report-kpi strong{display:block;font-size:1.75rem;color:#123b32;margin-top:.2rem}
+.report-kpi{padding:.9rem 1rem;border:1px solid var(--line);border-radius:12px;background:#F8FAFC}
+.report-kpi small{display:block;font-size:.76rem;color:var(--muted);font-weight:600}
+.report-kpi strong{display:block;font-size:1.65rem;color:var(--forest);margin-top:.2rem}
 .report-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-bottom:1.25rem}
-.report-box{padding:.95rem 1rem;border:1px solid #e1e9e0;border-radius:14px;background:#fff}
+.report-box{padding:.95rem 1rem;border:1px solid var(--line);border-radius:12px;background:#FFFFFF}
 .report-box h2{margin:0 0 .55rem;font-size:1rem}
 .report-box ul{margin:0;padding-inline-start:1.1rem;display:grid;gap:.4rem;font-size:.88rem}
+.report-exceptions{padding:1rem;border:1px solid #FDE68A;border-radius:12px;background:#FFFBEB;margin-bottom:1.25rem}
+.report-exceptions h2{margin:0 0 .45rem;font-size:1rem;color:#92400E}
+.report-exceptions ul{margin:.4rem 0 0;padding-inline-start:1.1rem;display:grid;gap:.35rem;font-size:.86rem}
+.report-pills{display:flex;flex-wrap:wrap;gap:.35rem;margin-bottom:.4rem}
+.report-pill{display:inline-flex;padding:.15rem .55rem;border-radius:999px;background:#FEF3C7;color:#92400E;font-size:.76rem;font-weight:600}
 .report-sheet table{font-size:.86rem}
 @media(max-width:700px){
   .report-kpis,.report-split{grid-template-columns:minmax(0,1fr)}
@@ -81,6 +86,25 @@
       {% endif %}
     </section>
   </div>
+
+  {% if kitchen_exceptions and (kitchen_exceptions.dietary_summary or kitchen_exceptions.issue_summary or kitchen_exceptions.special_notes) %}
+  <section class="report-exceptions">
+    <h2>{{ "חריגות, רגישויות והערות מיוחדות למטבח" if is_hebrew else "Consolidated exceptions & special kitchen notes" }}</h2>
+    {% if kitchen_exceptions.dietary_summary or kitchen_exceptions.issue_summary %}
+    <div class="report-pills">
+      {% for item in kitchen_exceptions.dietary_summary %}<span class="report-pill">{{ item.label }}: {{ item.count }}</span>{% endfor %}
+      {% for item in kitchen_exceptions.issue_summary %}<span class="report-pill">{{ item.label }}: {{ item.count }}</span>{% endfor %}
+    </div>
+    {% endif %}
+    {% if kitchen_exceptions.special_notes %}
+    <ul>
+      {% for note in kitchen_exceptions.special_notes[:15] %}
+      <li><strong>{{ note.date }}</strong>{% if note.dishes %} ({{ note.dishes }}){% endif %}: {{ note.text }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+  {% endif %}
 
   <h2 style="margin:0 0 .6rem">{{ "פירוט מלא לפי מנה" if is_hebrew else "Full dish breakdown" }}</h2>
   <div class="table-wrap">

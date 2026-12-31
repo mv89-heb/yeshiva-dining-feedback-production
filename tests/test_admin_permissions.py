@@ -561,6 +561,123 @@ class AdminPermissionTests(unittest.TestCase):
         csv_header = self.client.get("/admin/export.csv").get_data(as_text=True).splitlines()[0]
         self.assertNotIn(",Meal,", csv_header)
 
+    def test_menu_templates_clone_roster_and_dish_tags(self):
+        from app import MenuTemplate, SurveyRound
+
+        # Direct short link redirects cleanly to /feedback without login.
+        short = self.client.get("/s/1", follow_redirects=False)
+        self.assertEqual(short.status_code, 302)
+        self.assertTrue(short.headers["Location"].endswith("/feedback"))
+
+        # Viewer cannot modify templates, roster, or clone rounds.
+        self.login("viewer", "ViewerTestPassword1!")
+        self.assertEqual(self.client.post("/admin/survey/participants", data={"expected_participants": "Yossi"}).status_code, 403)
+        self.assertEqual(self.client.post("/admin/menu-templates", data={"template_name": "Test"}).status_code, 403)
+
+        # Superadmin pins dishes, saves a reusable template, applies it into a new round, and clones it.
+        self.login("admin", "StrongTestPassword1!")
+        self.assertEqual(self.client.post("/admin/dishes/pin-today", data={"pinned_slug": ["schnitzel", "pizza"]}).status_code, 302)
+        self.assertEqual(
+            self.client.post("/admin/menu-templates", data={"template_name": "Friday Special", "default_duration": "60m"}).status_code,
+            302,
+        )
+        with app.app_context():
+            tpl = MenuTemplate.query.filter_by(name="Friday Special").one()
+            self.assertIn("schnitzel", tpl.dish_slugs)
+            self.assertIn("pizza", tpl.dish_slugs)
+            tpl_id = tpl.id
+
+        # Apply template & start a new round.
+        self.assertEqual(self.client.post(f"/admin/menu-templates/{tpl_id}/apply", data={"start_round": "1"}).status_code, 302)
+        with app.app_context():
+            active = SurveyRound.query.filter_by(is_active=True).one()
+            self.assertEqual(active.label, "Friday Special")
+            self.assertIn("schnitzel", active.pinned_slugs_snapshot)
+            active_id = active.id
+
+        # Save participation roster and toggle one participant as responded.
+        self.assertEqual(
+            self.client.post("/admin/survey/participants", data={"expected_participants": "Yossi Cohen\nDavid Levi\nAvi Katz"}).status_code,
+            302,
+        )
+        self.assertEqual(
+            self.client.post("/admin/survey/participants/toggle", data={"participant_name": "Yossi Cohen"}).status_code,
+            302,
+        )
+        dash = self.client.get("/admin")
+        self.assertEqual(dash.status_code, 200)
+        self.assertIn(b"copy-reminder-btn", dash.data)
+        self.assertIn(b"David Levi, Avi Katz", dash.data)
+        self.assertNotIn(b"Yossi Cohen, David Levi", dash.data)
+
+        # Clone round preserves label, pinned dishes, and roster (with fresh empty responded list).
+        self.assertEqual(self.client.post(f"/admin/survey/{active_id}/clone").status_code, 302)
+        with app.app_context():
+            cloned = SurveyRound.query.filter_by(is_active=True).one()
+            self.assertNotEqual(cloned.id, active_id)
+            self.assertEqual(cloned.label, "Friday Special")
+            self.assertIn("David Levi", cloned.expected_participants)
+            self.assertEqual(cloned.responded_participants, "")
+
+        # Delete custom template cleanly.
+        self.assertEqual(self.client.post(f"/admin/menu-templates/{tpl_id}/delete").status_code, 302)
+        with app.app_context():
+            self.assertIsNone(db.session.get(MenuTemplate, tpl_id))
+
+        # Dish tags creation & update.
+        self.assertEqual(
+            self.client.post("/admin/dishes", data={
+                "name_he": "קציצות עדשים",
+                "name_en": "Lentil patties",
+                "diet_type": "parve",
+                "dish_tags": ["vegetarian", "gluten_free"],
+            }).status_code,
+            302,
+        )
+        with app.app_context():
+            dish = Dish.query.filter_by(name_en="Lentil patties").one()
+            self.assertEqual(dish.tags, "vegetarian,gluten_free")
+
+    def test_kitchen_exceptions_quality_drop_and_live_status_api(self):
+        from datetime import date
+        from app import DishRating, Feedback, SurveyRound
+
+        # Unauthenticated live-status API redirects to login.
+        self.assertEqual(self.client.get("/api/admin/live-status", follow_redirects=False).status_code, 302)
+
+        with app.app_context():
+            r1 = SurveyRound(label="Prev", is_active=False)
+            r2 = SurveyRound(label="Curr", is_active=True)
+            db.session.add_all([r1, r2])
+            db.session.flush()
+            today = date.today()
+            fb1 = Feedback(survey_round_id=r1.id, meal_date=today, meal_type="lunch", comments="")
+            fb2 = Feedback(survey_round_id=r2.id, meal_date=today, meal_type="lunch", comments="Need gluten free option please")
+            db.session.add_all([fb1, fb2])
+            db.session.flush()
+            db.session.add(DishRating(feedback_id=fb1.id, dish_slug="schnitzel", category="dish", rating=5))
+            db.session.add(DishRating(feedback_id=fb2.id, dish_slug="schnitzel", category="dish", rating=2, reason_tags="cold"))
+            db.session.commit()
+
+        self.login("admin", "StrongTestPassword1!")
+        dash = self.client.get("/admin")
+        self.assertEqual(dash.status_code, 200)
+        self.assertIn(b"quality-alerts", dash.data)
+        self.assertIn(b"kitchen-exceptions", dash.data)
+        self.assertIn(b"Need gluten free option please", dash.data)
+        self.assertIn(b"theme-toggle-btn", dash.data)
+        self.assertIn(b"copy-survey-link-btn", dash.data)
+
+        report = self.client.get("/admin/report")
+        self.assertEqual(report.status_code, 200)
+        self.assertIn(b"Need gluten free option please", report.data)
+
+        live = self.client.get("/api/admin/live-status")
+        self.assertEqual(live.status_code, 200)
+        payload = live.get_json()
+        self.assertEqual(payload["active_round_votes"], 1)
+        self.assertEqual(payload["total_feedback"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import UniqueConstraint, func
 
-from dining_app.catalog import DISH_CATALOG_SEED, LEGACY_TYPO_FIXES
+from dining_app.catalog import DEFAULT_DISH_TAGS, DEFAULT_MENU_TEMPLATES, DISH_CATALOG_SEED, LEGACY_TYPO_FIXES
 from dining_app.i18n import current_israel_now
 
 db = SQLAlchemy()
@@ -23,6 +23,7 @@ class Dish(db.Model):
     name_he = db.Column(db.String(160), nullable=False)
     name_en = db.Column(db.String(160), nullable=False)
     diet_type = db.Column(db.String(20), nullable=False, default="meat")
+    tags = db.Column(db.String(160), nullable=False, default="")
     is_active = db.Column(db.Boolean, nullable=False, default=True, index=True)
     sort_order = db.Column(db.Integer, nullable=False, default=100)
     pinned_date = db.Column(db.Date, nullable=True, index=True)
@@ -37,8 +38,20 @@ class SurveyRound(db.Model):
     ends_at = db.Column(db.DateTime(timezone=True), nullable=True)
     is_active = db.Column(db.Boolean, nullable=False, default=True, index=True)
     strict_single_vote = db.Column(db.Boolean, nullable=False, default=False)
+    pinned_slugs_snapshot = db.Column(db.String(1000), nullable=False, default="")
+    expected_participants = db.Column(db.Text, nullable=False, default="")
+    responded_participants = db.Column(db.Text, nullable=False, default="")
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
     closed_at = db.Column(db.DateTime(timezone=True), nullable=True)
+
+
+class MenuTemplate(db.Model):
+    __tablename__ = "menu_templates"
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(120), nullable=False, unique=True)
+    dish_slugs = db.Column(db.String(1000), nullable=False, default="")
+    default_duration = db.Column(db.String(20), nullable=False, default="unlimited")
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
 
 
 class Feedback(db.Model):
@@ -161,6 +174,36 @@ class AdminUser(db.Model):
         return self.role == "superadmin"
 
 
+def parse_name_lines(raw_text):
+    """Parse newline/comma separated participant names preserving unique order."""
+    seen = set()
+    names = []
+    for line in (raw_text or "").replace(",", "\n").splitlines():
+        clean = " ".join(line.split()).strip()[:80]
+        if clean and clean.casefold() not in seen:
+            seen.add(clean.casefold())
+            names.append(clean)
+    return names
+
+
+def round_participation_status(survey_round):
+    """Return dict with expected, responded, and pending participant lists for a round."""
+    if survey_round is None:
+        return {"expected": [], "responded": [], "pending": [], "pct": 0}
+    expected = parse_name_lines(survey_round.expected_participants)
+    responded_list = parse_name_lines(survey_round.responded_participants)
+    responded_keys = {name.casefold() for name in responded_list}
+    pending = [name for name in expected if name.casefold() not in responded_keys]
+    responded_in_expected = [name for name in expected if name.casefold() in responded_keys]
+    pct = int(round((len(responded_in_expected) / len(expected)) * 100)) if expected else 0
+    return {
+        "expected": expected,
+        "responded": responded_in_expected,
+        "pending": pending,
+        "pct": pct,
+    }
+
+
 def seed_default_dishes():
     """Ensure the dishes table has the initial catalog and apply typo fixes safely."""
     existing = {row.slug: row for row in Dish.query.all()}
@@ -172,6 +215,7 @@ def seed_default_dishes():
                 name_he=he,
                 name_en=en,
                 diet_type=diet_type,
+                tags=DEFAULT_DISH_TAGS.get(slug, ""),
                 is_active=True,
                 sort_order=idx * 10,
             ))
@@ -184,6 +228,15 @@ def seed_default_dishes():
                 changed = True
     if changed:
         db.session.commit()
+
+
+def seed_default_menu_templates():
+    """Seed initial reusable menu templates once when the table is empty."""
+    if MenuTemplate.query.first() is not None:
+        return
+    for name, slugs, duration in DEFAULT_MENU_TEMPLATES:
+        db.session.add(MenuTemplate(name=name, dish_slugs=slugs, default_duration=duration))
+    db.session.commit()
 
 
 def get_today_dish_activity(today=None):
@@ -222,18 +275,33 @@ def get_active_dishes(prioritize_today=True):
                     "en": row.name_en,
                     "category": "dish",
                     "diet_type": row.diet_type,
+                    "tags": [t for t in (row.tags or "").split(",") if t],
                 }
                 for row in rows
             ]
         else:
             base_items = [
-                {"slug": slug, "he": he, "en": en, "category": "dish", "diet_type": diet_type}
+                {
+                    "slug": slug,
+                    "he": he,
+                    "en": en,
+                    "category": "dish",
+                    "diet_type": diet_type,
+                    "tags": [t for t in DEFAULT_DISH_TAGS.get(slug, "").split(",") if t],
+                }
                 for slug, he, en, diet_type in DISH_CATALOG_SEED
             ]
     except Exception:
         db.session.rollback()
         base_items = [
-            {"slug": slug, "he": he, "en": en, "category": "dish", "diet_type": diet_type}
+            {
+                "slug": slug,
+                "he": he,
+                "en": en,
+                "category": "dish",
+                "diet_type": diet_type,
+                "tags": [t for t in DEFAULT_DISH_TAGS.get(slug, "").split(",") if t],
+            }
             for slug, he, en, diet_type in DISH_CATALOG_SEED
         ]
 
