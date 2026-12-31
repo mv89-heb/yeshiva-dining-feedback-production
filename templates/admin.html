@@ -1,52 +1,56 @@
 {% extends "base.html" %}{% block title %}{{ t.admin_dashboard }} — {{ t.site_name }}{% endblock %}
 {% block head_extra %}<style>
-.admin-page{max-width:1360px;margin-inline:auto}
+.admin-page{max-width:1380px;margin-inline:auto}
 .admin-shell{display:flex;align-items:flex-start;gap:1.5rem}
-.admin-sidebar{position:sticky;top:1rem;width:240px;flex-shrink:0;background:#FFFFFF;border:1px solid var(--line);border-radius:14px;padding:1rem;box-shadow:var(--shadow)}
-.sidebar-head{padding-bottom:.8rem;margin-bottom:.75rem;border-bottom:1px solid var(--line)}
-.sidebar-eyebrow{font-size:.72rem;font-weight:600;color:var(--muted);margin:0 0 .15rem}
-.sidebar-user{font-size:.94rem;font-weight:700;color:var(--ink);margin:0 0 .45rem;overflow-wrap:anywhere}
+.admin-sidebar{position:sticky;top:1rem;width:256px;flex-shrink:0;background:#FFFFFF;border:1px solid var(--line);border-radius:16px;padding:1.15rem;box-shadow:var(--shadow)}
+.sidebar-head{padding-bottom:.85rem;margin-bottom:.8rem;border-bottom:1px solid var(--line)}
+.sidebar-brand-row{display:flex;align-items:center;gap:.7rem;margin-bottom:.75rem}
+.sidebar-monogram{flex:0 0 38px;width:38px;height:38px;border-radius:11px;background:var(--forest);color:#FFFFFF;display:grid;place-items:center;font-size:.88rem;font-weight:700}
+.sidebar-eyebrow{font-size:.72rem;font-weight:600;color:var(--muted);margin:0 0 .05rem}
+.sidebar-user{font-size:.94rem;font-weight:700;color:var(--ink);margin:0;overflow-wrap:anywhere}
+.sidebar-round-box{display:grid;gap:.38rem;padding:.65rem .72rem;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
 .mobile-menu-toggle{display:none;width:100%;min-height:44px;margin-bottom:.75rem;padding:.55rem .9rem;border:1px solid var(--line);border-radius:10px;background:#FFFFFF;color:var(--ink);font-weight:600;cursor:pointer;justify-content:space-between;align-items:center}
 .admin-shortcuts{display:flex;flex-direction:column;flex-wrap:wrap;gap:.25rem;margin:0;padding:0;background:transparent;border:0}
-.admin-shortcuts a{display:flex;align-items:center;justify-content:space-between;gap:.45rem;min-height:40px;padding:.48rem .78rem;border-radius:10px;color:#334155;text-decoration:none;font-size:.88rem;font-weight:500;transition:background .14s,color .14s}
-.admin-shortcuts a:hover{background:#F8FAFC;color:var(--ink)}
-.admin-shortcuts a.is-current{background:#F0FDFA;color:var(--forest);font-weight:700}
-.admin-shortcuts a.is-current .nav-badge{background:#CCFBF1;color:var(--forest)}
-.nav-badge{padding:.06rem .46rem;border-radius:999px;background:#F1F5F9;color:var(--muted);font-size:.72rem;font-weight:600}
-.sidebar-divider{height:1px;background:var(--line);margin:.75rem 0}
+.admin-shortcuts a{display:flex;align-items:center;justify-content:space-between;gap:.45rem;min-height:40px;padding:.5rem .8rem;border-radius:10px;color:#2E3F3C;text-decoration:none;font-size:.88rem;font-weight:500;transition:background .14s,color .14s}
+.admin-shortcuts a:hover{background:var(--paper);color:var(--ink)}
+.admin-shortcuts a.is-current{background:var(--mint);color:var(--forest);font-weight:700}
+.admin-shortcuts a.is-current .nav-badge{background:var(--forest);color:#FFFFFF}
+.nav-badge{padding:.06rem .48rem;border-radius:999px;background:var(--soft);color:var(--muted);font-size:.72rem;font-weight:600}
+.sidebar-divider{height:1px;background:var(--line);margin:.8rem 0}
 .sidebar-foot{display:grid;gap:.45rem}
-.sidebar-foot a{display:flex;align-items:center;justify-content:center;min-height:38px;padding:.42rem .75rem;border:1px solid var(--line);border-radius:10px;background:#F8FAFC;color:var(--ink);text-decoration:none;font-size:.84rem;font-weight:500}
-.sidebar-foot a:hover{background:#F1F5F9}
+.sidebar-foot a{display:flex;align-items:center;justify-content:center;min-height:38px;padding:.42rem .75rem;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);text-decoration:none;font-size:.84rem;font-weight:500}
+.sidebar-foot a:hover{background:var(--soft)}
 .sidebar-foot form{margin:0}
 .sidebar-foot .btn{width:100%;min-height:38px;padding:.4rem .75rem;font-size:.84rem}
 .admin-main{flex:1 1 auto;min-width:0;max-width:1100px}
 .admin-shell.is-tabbed .admin-view{display:none}
 .admin-shell.is-tabbed .admin-view.is-active{display:block}
-.admin-hero{display:flex;align-items:center;justify-content:space-between;gap:1rem;max-width:none;min-height:64px;margin:0 0 1.1rem;padding:.95rem 1.35rem;border-radius:14px;background:#FFFFFF;border:1px solid var(--line);box-shadow:var(--shadow);color:var(--ink)}
-.admin-hero .eyebrow{color:var(--forest);font-size:.76rem}
-.admin-hero h1{margin:.12rem 0 .15rem;color:var(--ink);font-size:clamp(1.3rem,2.2vw,1.65rem);letter-spacing:0;font-weight:700;max-width:none}
+.admin-hero{display:flex;align-items:center;justify-content:space-between;gap:1rem;max-width:none;min-height:68px;margin:0 0 1.15rem;padding:1.05rem 1.4rem;border-radius:16px;background:#FFFFFF;border:1px solid var(--line);box-shadow:var(--shadow);color:var(--ink)}
+.admin-hero .eyebrow{color:var(--forest-2);font-size:.76rem}
+.admin-hero h1{margin:.12rem 0 .15rem;color:var(--ink);font-size:clamp(1.32rem,2.2vw,1.65rem);letter-spacing:0;font-weight:700;max-width:none}
 .admin-hero>div p:not(.eyebrow){margin:0;color:var(--muted);font-size:.86rem}
 .hero-actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;flex:none}
-.hero-actions .btn{min-height:40px;padding:.48rem .95rem;font-size:.86rem;white-space:nowrap}
-.admin-page .card{margin:0 0 1.15rem;padding:clamp(1.15rem,2.4vw,1.6rem);border-radius:14px;box-shadow:var(--shadow)}
+.hero-actions .btn{min-height:40px;padding:.48rem .95rem;font-size:.85rem;white-space:nowrap}
+.admin-page .card{margin:0 0 1.15rem;padding:clamp(1.15rem,2.4vw,1.6rem);border-radius:16px;box-shadow:var(--shadow)}
 .admin-page .card h2{margin:0 0 .35rem;font-size:1.12rem;font-weight:700;color:var(--ink)}
 .admin-page .card>p.muted,.admin-page .card>p.small{margin:.1rem 0 .85rem}
-.status-pill{display:inline-flex;align-items:center;padding:.2rem .66rem;border-radius:999px;font-size:.75rem;font-weight:600}
+.status-pill{display:inline-flex;align-items:center;width:max-content;padding:.2rem .66rem;border-radius:999px;font-size:.75rem;font-weight:600}
 .status-pill.is-open{background:var(--ok-bg);color:var(--ok-ink)}
 .status-pill.is-scheduled{background:var(--warn-bg);color:var(--warn-ink)}
 .status-pill.is-closed{background:var(--err-bg);color:var(--err-ink)}
-.admin-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:.85rem;margin:0 0 1.15rem}
-.admin-stats .card{min-width:0;margin:0;padding:1.05rem 1.2rem;border-top:3px solid var(--line)}
+.admin-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:.9rem;margin:0 0 1.15rem}
+.admin-stats .card{min-width:0;margin:0;padding:1.1rem 1.25rem;border-top:3px solid var(--forest-2)}
 .admin-stats .card .muted{font-size:.82rem;font-weight:500;line-height:1.4}
-.admin-stats .total-stat{background:#FFFFFF;border-top-color:var(--forest)}
-.admin-stats .total-stat .muted{color:var(--muted)}
-.admin-stats .total-stat .stat{color:var(--forest)}
+.admin-stats .total-stat{background:var(--forest);border-color:var(--forest);border-top-color:#FEF3C7;color:#FFFFFF}
+.admin-stats .total-stat .muted{color:#CCFBF1}
+.admin-stats .total-stat .stat{color:#FFFFFF}
 .admin-stats .stat{font-size:clamp(1.45rem,2.4vw,1.85rem);margin-top:.3rem;font-weight:700;color:var(--ink)}
-.admin-stats .stat.stat-text{font-size:1.1rem;line-height:1.35}
-.score-bar{height:7px;border-radius:999px;background:#E2E8F0;overflow:hidden}
-.score-bar>span{display:block;height:100%;border-radius:999px;background:var(--forest)}
+.admin-stats .stat.stat-text{font-size:1.14rem;line-height:1.35}
+.admin-stats .kpi-warn{border-top-color:var(--gold)}
+.score-bar{height:7px;border-radius:999px;background:var(--soft);overflow:hidden}
+.score-bar>span{display:block;height:100%;border-radius:999px;background:var(--forest-2)}
 .score-bar.is-low>span{background:var(--coral)}
-.trend-fill{width:100%;border-radius:6px 6px 0 0;background:var(--forest);min-height:2px}
+.trend-fill{width:100%;border-radius:6px 6px 0 0;background:var(--forest-2);min-height:2px}
 .qr-card{display:grid;grid-template-columns:minmax(0,1fr) 190px;align-items:center;gap:.35rem 1.5rem;background:#FFFFFF}
 .qr-card .admin-section-kicker{grid-column:1;font-size:.72rem;font-weight:700;letter-spacing:.08em;color:var(--muted);margin:0 0 .15rem}
 .qr-card h2,.qr-card>p:not(.small){grid-column:1}
@@ -220,18 +224,25 @@
     </button>
     <div class="sidebar-body" id="admin-sidebar-body">
       <div class="sidebar-head">
-        <p class="sidebar-eyebrow">{{ t.management }}</p>
-        <p class="sidebar-user">{{ session.get('admin_username', 'Manager' if not is_hebrew else 'מנהל/ת') }}</p>
+        <div class="sidebar-brand-row">
+          <div class="sidebar-monogram" aria-hidden="true">{{ "חא" if is_hebrew else "YD" }}</div>
+          <div>
+            <p class="sidebar-eyebrow">{{ t.management }}</p>
+            <p class="sidebar-user">{{ session.get('admin_username', 'Manager' if not is_hebrew else 'מנהל/ת') }}</p>
+          </div>
+        </div>
         {% if active_round %}
-        <span class="status-pill is-{{ active_round_state }}">
-          {{ ("סבב #" ~ active_round.id) if is_hebrew else ("Round #" ~ active_round.id) }} ·
-          {% if active_round_state == 'open' %}{{ "פתוח" if is_hebrew else "Open" }}
-          {% elif active_round_state == 'scheduled' %}{{ "מתוזמן" if is_hebrew else "Scheduled" }}
-          {% else %}{{ "סגור" if is_hebrew else "Closed" }}{% endif %}
-        </span>
-        {% if active_round_state == 'open' and active_round_ends_iso %}
-        <div><span class="countdown-pill num-ltr" data-countdown-until="{{ active_round_ends_iso }}" data-countdown-auto-reload="1">{{ active_round_ends_str }}</span></div>
-        {% endif %}
+        <div class="sidebar-round-box">
+          <span class="status-pill is-{{ active_round_state }}">
+            {{ ("סבב #" ~ active_round.id) if is_hebrew else ("Round #" ~ active_round.id) }} ·
+            {% if active_round_state == 'open' %}{{ "פתוח עכשיו" if is_hebrew else "Open now" }}
+            {% elif active_round_state == 'scheduled' %}{{ "מתוזמן" if is_hebrew else "Scheduled" }}
+            {% else %}{{ "סגור" if is_hebrew else "Closed" }}{% endif %}
+          </span>
+          {% if active_round_state == 'open' and active_round_ends_iso %}
+          <span class="countdown-pill num-ltr" style="margin-top:0;width:max-content" data-countdown-until="{{ active_round_ends_iso }}" data-countdown-auto-reload="1">{{ active_round_ends_str }}</span>
+          {% endif %}
+        </div>
         {% endif %}
       </div>
 
@@ -304,6 +315,7 @@
         <section class="card total-stat"><div class="muted">{{ t.total_feedback }}</div><div class="stat num-ltr" data-live-total-feedback>{{ total }}</div></section>
         <section class="card"><div class="muted">{{ "ממוצע דירוג מנות" if is_hebrew else "Average dish rating" }}</div><div class="stat"><span class="num-ltr">{{ '%.2f'|format(dish_rating_avg) if dish_rating_avg is not none else '—' }} / 5</span></div><div class="small muted"><span class="num-ltr">{{ dish_rating_count }}</span> {{ "דירוגי מנות" if is_hebrew else "dish ratings" }}</div></section>
         <section class="card"><div class="muted">{{ "המנה המובילה" if is_hebrew else "Top dish" }}</div><div class="stat stat-text">{{ top_dishes[0].name if top_dishes else "—" }}</div>{% if top_dishes %}<div class="small muted"><span class="num-ltr">{{ '%.2f'|format(top_dishes[0].average) }}/5 ({{ top_dishes[0].count }})</span></div>{% endif %}</section>
+        <section class="card kpi-warn"><div class="muted">{{ "חריגות והערות למטבח" if is_hebrew else "Kitchen notes & exceptions" }}</div><div class="stat num-ltr">{{ kitchen_exceptions.total_notes if kitchen_exceptions else 0 }}</div><div class="small muted">{% if kitchen_exceptions and kitchen_exceptions.dietary_summary %}{{ kitchen_exceptions.dietary_summary[:2]|map(attribute='label')|join(' · ') }}{% else %}{{ "בקשות מיוחדות ורגישויות" if is_hebrew else "Special requests & allergies" }}{% endif %}</div></section>
         {% for label,value in averages.items() %}{% if value is not none %}
         <section class="card"><div class="muted">{{ label }}</div><div class="stat"><span class="num-ltr">{{ '%.2f'|format(value) }} / 5</span></div></section>
         {% endif %}{% endfor %}
