@@ -2,7 +2,7 @@ import io
 import os
 import re
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlsplit
 
 import qrcode
@@ -19,6 +19,7 @@ from dining_app.analytics import (
     build_feedback_csv,
     build_whatsapp_summary,
     compute_dashboard_analytics,
+    compute_survey_history,
     compute_weekly_leaderboard,
     parse_dashboard_filters,
 )
@@ -30,7 +31,6 @@ from dining_app.catalog import (
     DISH_REASON_TAGS,
     MENU_DISHES,
     dish_group_for,
-    dish_icon_for,
     dish_search_text,
 )
 from dining_app.i18n import (
@@ -55,12 +55,15 @@ from dining_app.models import (
     Feedback,
     PortionRating,
     SchemaMigration,
+    SurveyRound,
     WeeklyMenuDish,
     db,
     get_active_dishes,
+    get_active_survey_round,
     get_all_dish_labels,
     get_today_dish_activity,
     seed_default_dishes,
+    survey_round_state,
 )
 from dining_app.security import (
     DUMMY_PASSWORD_HASH,
@@ -200,7 +203,6 @@ def common_template_values():
                 "en": d["en"],
                 "diet_type": d["diet_type"],
                 "group": dish_group_for(d["slug"], d["diet_type"]),
-                "icon": dish_icon_for(d["slug"], d["diet_type"]),
                 "search": dish_search_text(d["slug"], d["he"], d["en"]),
                 "featured": bool(d.get("featured")),
                 "pinned": bool(d.get("pinned")),
@@ -239,11 +241,23 @@ def set_language():
     return redirect(next_path)
 
 
+def _survey_context():
+    active_round = get_active_survey_round(create_if_missing=True) if os.environ.get("DATABASE_URL") else None
+    state, starts_utc, ends_utc = survey_round_state(active_round)
+    return {
+        "survey_round": active_round,
+        "survey_state": state,
+        "survey_starts_str": format_israel_datetime(starts_utc) if starts_utc else None,
+        "survey_ends_str": format_israel_datetime(ends_utc) if ends_utc else None,
+    }
+
+
 @app.route("/feedback", methods=["GET", "POST"])
 @limiter.limit("10 per minute", methods=["POST"])
 def feedback():
+    ctx = _survey_context()
     if request.method == "GET":
-        response = make_response(render_template("feedback.html"))
+        response = make_response(render_template("feedback.html", **ctx))
         token = request.cookies.get(RESPONDENT_COOKIE, "")
         if len(token) < 32 or len(token) > 128:
             token = secrets.token_urlsafe(32)
@@ -251,9 +265,22 @@ def feedback():
 
     if not os.environ.get("DATABASE_URL"):
         flash(translate("The feedback service is not configured yet. Please try again later.", "שירות המשוב עדיין אינו מוגדר. נסו שוב מאוחר יותר."), "error")
-        return render_template("feedback.html"), 503
+        return render_template("feedback.html", **ctx), 503
     if request.form.get("website", "").strip():
         return redirect(url_for("feedback_thanks"))
+
+    if ctx["survey_state"] == "scheduled":
+        flash(translate(
+            f"The survey is not open yet. It opens at {ctx['survey_starts_str']}.",
+            f"הסקר עדיין לא נפתח. מועד הפתיחה: {ctx['survey_starts_str']}.",
+        ), "error")
+        return render_template("feedback.html", **ctx), 403
+    if ctx["survey_state"] == "closed":
+        flash(translate(
+            "This survey window has closed. Please wait for the next survey.",
+            "זמן הסקר הסתיים. המתינו לפתיחת הסקר הבא.",
+        ), "error")
+        return render_template("feedback.html", **ctx), 403
 
     respondent_token = request.cookies.get(RESPONDENT_COOKIE, "")
     if len(respondent_token) < 32 or len(respondent_token) > 128:
@@ -325,22 +352,46 @@ def feedback():
         if len(comments) > 1200:
             raise ValueError("Comments are too long")
 
+        active_round = ctx["survey_round"]
+        round_id = active_round.id if active_round else None
+        single_vote_round = bool(active_round and (active_round.strict_single_vote or active_round.ends_at is not None))
         respondent_hash = respondent_digest(respondent_token)
-        duplicate = AnonymousSubmission.query.filter_by(
-            respondent_hash=respondent_hash,
-            meal_date=meal_date,
-            meal_type=meal_type,
-        ).first()
+
+        if single_vote_round:
+            starts_utc = active_round.starts_at
+            if starts_utc and starts_utc.tzinfo is None:
+                starts_utc = starts_utc.replace(tzinfo=timezone.utc)
+            anon_date = starts_utc.astimezone(ISRAEL_TZ).date() if starts_utc else today
+            anon_meal = "round"
+            duplicate = AnonymousSubmission.query.filter_by(
+                respondent_hash=respondent_hash,
+                survey_round_id=round_id,
+            ).first()
+        else:
+            anon_date = meal_date
+            anon_meal = meal_type
+            duplicate = AnonymousSubmission.query.filter_by(
+                respondent_hash=respondent_hash,
+                survey_round_id=round_id,
+                meal_date=meal_date,
+                meal_type=meal_type,
+            ).first()
+
         if duplicate is not None:
-            flash(translate("A response from this browser has already been recorded for this meal.", "כבר התקבל משוב מדפדפן זה עבור ארוחה זו."), "error")
-            return render_template("feedback.html"), 409
+            flash(translate(
+                "A response from this browser has already been recorded for this survey.",
+                "כבר הצבעת מדפדפן זה בסקר הנוכחי.",
+            ), "error")
+            return render_template("feedback.html", **ctx), 409
 
         db.session.add(AnonymousSubmission(
+            survey_round_id=round_id,
             respondent_hash=respondent_hash,
-            meal_date=meal_date,
-            meal_type=meal_type,
+            meal_date=anon_date,
+            meal_type=anon_meal,
         ))
         feedback_record = Feedback(
+            survey_round_id=round_id,
             meal_date=meal_date,
             meal_type=meal_type,
             food_rating=legacy_values["food_rating"],
@@ -372,22 +423,25 @@ def feedback():
         elif reason.startswith("invalid literal") or "Ratings must be between" in reason:
             message = translate("Rate every selected dish from 1 to 5 before submitting.", "יש לדרג כל מנה שנבחרה בציון שבין 1 ל־5 לפני השליחה.")
         elif reason == "Feedback is accepted only for today's meals.":
-            message = translate("This form is for today's meals only. Refresh the page and try again.", "הטופס מיועד לארוחות של היום בלבד. רעננו את הדף ונסו שוב.")
+            message = translate("This form is for today's dishes only. Refresh the page and try again.", "הטופס מיועד למנות של היום בלבד. רעננו את הדף ונסו שוב.")
         elif reason == "Invalid meal type":
-            message = translate("The meal could not be identified. Refresh the page and try again.", "לא הצלחנו לזהות את הארוחה. רעננו את הדף ונסו שוב.")
+            message = translate("The form context could not be identified. Refresh the page and try again.", "לא הצלחנו לזהות את נתוני הטופס. רעננו את הדף ונסו שוב.")
         else:
             message = translate("Please check the selected dishes and ratings, then try again.", "בדקו את המנות והדירוגים שבחרתם ונסו שוב.")
         flash(message, "error")
-        return render_template("feedback.html"), 400
+        return render_template("feedback.html", **ctx), 400
     except IntegrityError:
         db.session.rollback()
-        flash(translate("A response from this browser has already been recorded for this meal.", "כבר התקבל משוב מדפדפן זה עבור ארוחה זו."), "error")
-        return render_template("feedback.html"), 409
+        flash(translate(
+            "A response from this browser has already been recorded for this survey.",
+            "כבר הצבעת מדפדפן זה בסקר הנוכחי.",
+        ), "error")
+        return render_template("feedback.html", **ctx), 409
     except Exception:
         db.session.rollback()
         app.logger.exception("Could not save feedback")
         flash(translate("We could not save your feedback. Please try again later.", "לא הצלחנו לשמור את המשוב. נסו שוב מאוחר יותר."), "error")
-        return render_template("feedback.html"), 503
+        return render_template("feedback.html", **ctx), 503
 
 
 def menu_items_for(meal_date=None, meal_type=None):
@@ -571,13 +625,19 @@ def dashboard_response():
         {
             "slug": d.slug,
             "name": d.name_he if session.get("language", "en") == "he" else d.name_en,
-            "icon": dish_icon_for(d.slug, d.diet_type),
             "pinned": d.slug in today_pinned_slugs,
             "today_count": today_dish_counts.get(d.slug, 0),
         }
         for d in managed_dishes
         if d.is_active
     ]
+
+    active_round = get_active_survey_round(create_if_missing=True)
+    active_state, active_starts, active_ends = survey_round_state(active_round)
+    active_round_votes = Feedback.query.filter_by(survey_round_id=active_round.id).count() if active_round else 0
+    survey_history = compute_survey_history() if can_view else []
+    active_starts_input = active_starts.astimezone(ISRAEL_TZ).strftime("%Y-%m-%dT%H:%M") if active_starts else ""
+    active_ends_input = active_ends.astimezone(ISRAEL_TZ).strftime("%Y-%m-%dT%H:%M") if active_ends else ""
     filter_dish_options = [
         (slug, labels[0] if session.get("language", "en") == "he" else labels[1])
         for slug, labels in get_all_dish_labels().items()
@@ -632,6 +692,14 @@ def dashboard_response():
         pending_suggestions=pending_suggestions,
         whatsapp_summary=whatsapp_summary,
         whatsapp_url=whatsapp_url,
+        active_round=active_round,
+        active_round_state=active_state,
+        active_round_starts_str=format_israel_datetime(active_starts) if active_starts else None,
+        active_round_ends_str=format_israel_datetime(active_ends) if active_ends else None,
+        active_round_starts_input=active_starts_input,
+        active_round_ends_input=active_ends_input,
+        active_round_votes=active_round_votes,
+        survey_history=survey_history,
         filter_dish_options=filter_dish_options,
         audit_logs=audit_logs,
         lockout_rows=lockout_rows,
@@ -641,6 +709,7 @@ def dashboard_response():
         date_to=filters["date_to_raw"],
         meal_filter=filters["meal_filter"],
         dish_filter=filters["dish_filter"],
+        round_filter=filters["round_filter"],
         sort_by=filters["sort_by"],
         show_legacy=filters["show_legacy"],
     )
@@ -839,6 +908,93 @@ def change_own_password():
     return redirect(url_for("admin_dashboard") + "#security")
 
 
+def _compute_preset_window(preset, now_utc):
+    now_il = now_utc.astimezone(ISRAEL_TZ)
+    if preset == "30m":
+        return now_utc, now_utc + timedelta(minutes=30)
+    if preset == "60m":
+        return now_utc, now_utc + timedelta(minutes=60)
+    if preset == "120m":
+        return now_utc, now_utc + timedelta(minutes=120)
+    if preset == "today":
+        end_il = now_il.replace(hour=23, minute=59, second=59, microsecond=0)
+        return now_utc, end_il.astimezone(timezone.utc)
+    if preset == "unlimited":
+        return now_utc, None
+    return None, None
+
+
+@app.post("/admin/survey/schedule")
+@permission_required("can_manage_users")
+def update_survey_schedule():
+    """Configure the active survey time window (Israel local time) and enforce 1 vote per person."""
+    active_round = get_active_survey_round(create_if_missing=True)
+    now_utc = datetime.now(timezone.utc)
+    preset = request.form.get("preset", "").strip().lower()
+    label = request.form.get("label", "").strip()[:120]
+
+    if preset in {"30m", "60m", "120m", "today", "unlimited"}:
+        starts_utc, ends_utc = _compute_preset_window(preset, now_utc)
+    else:
+        starts_raw = request.form.get("starts_at", "").strip()
+        ends_raw = request.form.get("ends_at", "").strip()
+        try:
+            starts_local = datetime.strptime(starts_raw, "%Y-%m-%dT%H:%M").replace(tzinfo=ISRAEL_TZ) if starts_raw else now_utc.astimezone(ISRAEL_TZ)
+            ends_local = datetime.strptime(ends_raw, "%Y-%m-%dT%H:%M").replace(tzinfo=ISRAEL_TZ) if ends_raw else None
+        except ValueError:
+            flash(translate("Invalid date/time format for survey schedule.", "פורמט תאריך או שעה לא תקין להגדרת זמן הסקר."), "error")
+            return redirect(url_for("admin_dashboard") + "#survey-control")
+        if ends_local is not None and ends_local <= starts_local:
+            flash(translate("The survey end time must be after the start time.", "זמן הסיום של הסקר חייב להיות אחרי זמן ההתחלה."), "error")
+            return redirect(url_for("admin_dashboard") + "#survey-control")
+        starts_utc = starts_local.astimezone(timezone.utc)
+        ends_utc = ends_local.astimezone(timezone.utc) if ends_local else None
+
+    active_round.starts_at = starts_utc
+    active_round.ends_at = ends_utc
+    active_round.strict_single_vote = True
+    if label or "label" in request.form:
+        active_round.label = label
+    admin_audit(f"updated survey schedule round #{active_round.id}")
+    db.session.commit()
+    flash(translate(
+        "Survey time window updated. Each student can vote once during this window.",
+        "זמן הסקר עודכן. בזמן המוגדר כל תלמיד יכול להצביע פעם אחת בלבד.",
+    ), "success")
+    return redirect(url_for("admin_dashboard") + "#survey-control")
+
+
+@app.post("/admin/survey/reset")
+@permission_required("can_manage_users")
+def reset_survey_round():
+    """Start a fresh survey round while preserving 100% of historical surveys and ratings."""
+    now_utc = datetime.now(timezone.utc)
+    label = request.form.get("label", "").strip()[:120]
+    duration = request.form.get("duration", "unlimited").strip().lower()
+    starts_utc, ends_utc = _compute_preset_window(duration if duration in {"30m", "60m", "120m", "today", "unlimited"} else "unlimited", now_utc)
+
+    for prev in SurveyRound.query.filter_by(is_active=True).all():
+        prev.is_active = False
+        prev.closed_at = now_utc
+
+    new_round = SurveyRound(
+        label=label,
+        starts_at=starts_utc,
+        ends_at=ends_utc,
+        is_active=True,
+        strict_single_vote=True,
+    )
+    db.session.add(new_round)
+    db.session.flush()
+    admin_audit(f"reset survey -> round #{new_round.id}")
+    db.session.commit()
+    flash(translate(
+        f"Survey reset: round #{new_round.id} is now active. All previous survey history is preserved.",
+        f"הסקר אופס ונפתח סבב חדש (#{new_round.id}). כל ההיסטוריה של הסקרים הקודמים נשמרה.",
+    ), "success")
+    return redirect(url_for("admin_dashboard", round_id=new_round.id) + "#survey-control")
+
+
 @app.post("/admin/security/unlock/<int:attempt_id>")
 @superadmin_required
 def unlock_login_attempt(attempt_id):
@@ -851,34 +1007,6 @@ def unlock_login_attempt(attempt_id):
     db.session.commit()
     flash(translate("Lockout cleared.", "הנעילה שוחררה."), "success")
     return redirect(url_for("admin_dashboard") + "#security")
-
-
-@app.post("/admin/security/reset-feedback")
-@superadmin_required
-def reset_all_feedback():
-    """Clear all demo/test feedback and dish ratings while preserving admin accounts and the dish catalog."""
-    actor = current_admin_user()
-    confirm_text = request.form.get("confirm_text", "").strip().upper()
-    password = request.form.get("password", "")
-    if confirm_text not in {"RESET", "איפוס"}:
-        flash(translate("Type RESET to confirm clearing all feedback data.", "יש להקליד RESET או איפוס כדי לאשר מחיקת כל נתוני המשוב."), "error")
-        return redirect(url_for("admin_dashboard") + "#security")
-    if not check_password_hash(actor.password_hash, password):
-        flash(translate("Your current password is incorrect.", "הסיסמה הנוכחית שגויה."), "error")
-        return redirect(url_for("admin_dashboard") + "#security")
-
-    deleted_ratings = DishRating.query.delete(synchronize_session=False)
-    PortionRating.query.delete(synchronize_session=False)
-    deleted_feedback = Feedback.query.delete(synchronize_session=False)
-    AnonymousSubmission.query.delete(synchronize_session=False)
-    DishSuggestion.query.delete(synchronize_session=False)
-    admin_audit(f"reset feedback data ({deleted_feedback} rows, {deleted_ratings} ratings)")
-    db.session.commit()
-    flash(translate(
-        f"All feedback data cleared ({deleted_feedback} submissions, {deleted_ratings} dish ratings). Admin users and dishes were preserved.",
-        f"כל נתוני המשוב נוקו בהצלחה ({deleted_feedback} משובים, {deleted_ratings} דירוגי מנות). חשבונות המנהלים וקטלוג המנות נשמרו.",
-    ), "success")
-    return redirect(url_for("admin_dashboard"))
 
 
 @app.route("/admin/users", methods=["GET", "POST"])

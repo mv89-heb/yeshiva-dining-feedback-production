@@ -29,8 +29,21 @@ class Dish(db.Model):
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
 
 
+class SurveyRound(db.Model):
+    __tablename__ = "survey_rounds"
+    id = db.Column(db.Integer, primary_key=True)
+    label = db.Column(db.String(120), nullable=False, default="")
+    starts_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    ends_at = db.Column(db.DateTime(timezone=True), nullable=True)
+    is_active = db.Column(db.Boolean, nullable=False, default=True, index=True)
+    strict_single_vote = db.Column(db.Boolean, nullable=False, default=False)
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    closed_at = db.Column(db.DateTime(timezone=True), nullable=True)
+
+
 class Feedback(db.Model):
     id = db.Column(db.Integer, primary_key=True)
+    survey_round_id = db.Column(db.Integer, db.ForeignKey("survey_rounds.id", ondelete="SET NULL"), nullable=True, index=True)
     meal_date = db.Column(db.Date, nullable=False, index=True)
     meal_type = db.Column(db.String(20), nullable=False, index=True)
     food_rating = db.Column(db.Integer, nullable=True)
@@ -90,12 +103,19 @@ class PortionRating(db.Model):
 class AnonymousSubmission(db.Model):
     __tablename__ = "anonymous_submissions"
     id = db.Column(db.Integer, primary_key=True)
+    survey_round_id = db.Column(db.Integer, db.ForeignKey("survey_rounds.id", ondelete="SET NULL"), nullable=True, index=True)
     respondent_hash = db.Column(db.String(64), nullable=False)
     meal_date = db.Column(db.Date, nullable=False)
     meal_type = db.Column(db.String(20), nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
     __table_args__ = (
-        UniqueConstraint("respondent_hash", "meal_date", "meal_type", name="uq_anonymous_respondent_meal"),
+        UniqueConstraint(
+            "respondent_hash",
+            "survey_round_id",
+            "meal_date",
+            "meal_type",
+            name="uq_anonymous_respondent_round_meal",
+        ),
     )
 
 
@@ -254,6 +274,48 @@ def get_active_dishes(prioritize_today=True):
     for item in base_items:
         item.pop("_orig_idx", None)
     return base_items
+
+
+def get_active_survey_round(create_if_missing=True):
+    """Return the currently active SurveyRound, creating the initial open round if needed."""
+    try:
+        current = SurveyRound.query.filter_by(is_active=True).order_by(SurveyRound.id.desc()).first()
+        if current is None and create_if_missing:
+            current = SurveyRound(
+                label="",
+                starts_at=datetime.now(timezone.utc),
+                ends_at=None,
+                is_active=True,
+                strict_single_vote=False,
+            )
+            db.session.add(current)
+            db.session.commit()
+        return current
+    except Exception:
+        db.session.rollback()
+        return None
+
+
+def survey_round_state(survey_round, now=None):
+    """Return ('open'|'scheduled'|'closed', starts_utc, ends_utc) for a SurveyRound."""
+    if survey_round is None:
+        return "open", None, None
+    current_utc = now or datetime.now(timezone.utc)
+    if current_utc.tzinfo is None:
+        current_utc = current_utc.replace(tzinfo=timezone.utc)
+    starts = survey_round.starts_at
+    if starts and starts.tzinfo is None:
+        starts = starts.replace(tzinfo=timezone.utc)
+    ends = survey_round.ends_at
+    if ends and ends.tzinfo is None:
+        ends = ends.replace(tzinfo=timezone.utc)
+    if not survey_round.is_active:
+        return "closed", starts, ends
+    if starts and current_utc < starts:
+        return "scheduled", starts, ends
+    if ends and current_utc > ends:
+        return "closed", starts, ends
+    return "open", starts, ends
 
 
 def get_all_dish_labels():

@@ -32,12 +32,12 @@
 {% block content %}
 <div class="report-actions">
   <a href="{{ url_for('admin_dashboard') }}">← {{ "חזרה ללוח הניהול" if is_hebrew else "Back to dashboard" }}</a>
-  <button class="btn" type="button" id="print-report">🖨️ {{ "הדפסה / שמירה כ־PDF" if is_hebrew else "Print / Save as PDF" }}</button>
+  <button class="btn" type="button" id="print-report">{{ "הדפסה / שמירה כ־PDF" if is_hebrew else "Print / Save as PDF" }}</button>
 </div>
 <article class="report-sheet">
   <header class="report-head">
     <div>
-      <h1>🍽️ {{ "דוח דירוג מנות — חדר האוכל בישיבה" if is_hebrew else "Yeshiva Dining — Dish Ratings Report" }}</h1>
+      <h1>{{ "דוח דירוג מנות — חדר האוכל בישיבה" if is_hebrew else "Yeshiva Dining — Dish Ratings Report" }}</h1>
       <div class="report-meta">
         {% if date_from or date_to %}
           {{ "טווח:" if is_hebrew else "Range:" }} {{ date_from or "…" }} – {{ date_to or "…" }} ·
@@ -57,7 +57,7 @@
 
   <div class="report-split">
     <section class="report-box">
-      <h2>🏆 {{ "המנות המובילות" if is_hebrew else "Top rated dishes" }}</h2>
+      <h2>{{ "המנות המובילות" if is_hebrew else "Top rated dishes" }}</h2>
       {% if top_dishes %}
       <ul>
         {% for item in top_dishes %}
@@ -69,7 +69,7 @@
       {% endif %}
     </section>
     <section class="report-box">
-      <h2>⚠️ {{ "דורש תשומת לב" if is_hebrew else "Needs attention" }}</h2>
+      <h2>{{ "דורש תשומת לב" if is_hebrew else "Needs attention" }}</h2>
       {% if attention_dishes %}
       <ul>
         {% for item in attention_dishes %}

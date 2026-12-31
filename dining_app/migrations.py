@@ -1,7 +1,7 @@
 """Versioned, idempotent additive schema migrations safe for live PostgreSQL and SQLite."""
 from sqlalchemy import inspect, text
 
-from dining_app.models import SchemaMigration, db, seed_default_dishes
+from dining_app.models import SchemaMigration, SurveyRound, db, get_active_survey_round, seed_default_dishes
 
 
 def _column_exists(table_name, column_name):
@@ -42,12 +42,44 @@ def _mig_005_dish_suggestions_table():
     pass
 
 
+def _mig_006_survey_rounds():
+    if not _column_exists("feedback", "survey_round_id"):
+        if db.engine.dialect.name == "postgresql":
+            db.session.execute(text("ALTER TABLE feedback ADD COLUMN IF NOT EXISTS survey_round_id INTEGER NULL REFERENCES survey_rounds(id) ON DELETE SET NULL"))
+        else:
+            db.session.execute(text("ALTER TABLE feedback ADD COLUMN survey_round_id INTEGER NULL"))
+    if not _column_exists("anonymous_submissions", "survey_round_id"):
+        if db.engine.dialect.name == "postgresql":
+            db.session.execute(text("ALTER TABLE anonymous_submissions ADD COLUMN IF NOT EXISTS survey_round_id INTEGER NULL REFERENCES survey_rounds(id) ON DELETE SET NULL"))
+        else:
+            db.session.execute(text("ALTER TABLE anonymous_submissions ADD COLUMN survey_round_id INTEGER NULL"))
+
+    if db.engine.dialect.name == "postgresql":
+        db.session.execute(text("ALTER TABLE anonymous_submissions DROP CONSTRAINT IF EXISTS uq_anonymous_respondent_meal"))
+        db.session.execute(text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_anonymous_respondent_round_meal "
+            "ON anonymous_submissions (respondent_hash, survey_round_id, meal_date, meal_type)"
+        ))
+
+    active_round = get_active_survey_round(create_if_missing=True)
+    if active_round is not None:
+        db.session.execute(
+            text("UPDATE feedback SET survey_round_id = :rid WHERE survey_round_id IS NULL"),
+            {"rid": active_round.id},
+        )
+        db.session.execute(
+            text("UPDATE anonymous_submissions SET survey_round_id = :rid WHERE survey_round_id IS NULL"),
+            {"rid": active_round.id},
+        )
+
+
 MIGRATIONS = [
     ("001_nullable_legacy_ratings", _mig_001_nullable_legacy_ratings),
     ("002_dish_rating_reason_tags", _mig_002_dish_rating_reason_tags),
     ("003_seed_dish_catalog", _mig_003_seed_dish_catalog),
     ("004_dish_pinned_date", _mig_004_dish_pinned_date),
     ("005_dish_suggestions_table", _mig_005_dish_suggestions_table),
+    ("006_survey_rounds", _mig_006_survey_rounds),
 ]
 
 

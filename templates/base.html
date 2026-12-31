@@ -61,7 +61,6 @@ main{width:min(1080px,calc(100% - 2.5rem));min-height:calc(100vh - 170px);margin
 <body>
 <header><nav class="nav">
 <a class="brand" href="{{ url_for('index') }}" aria-label="{{ t.site_name }}">
-<span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 20V11M12 14C5.5 14 4 9.5 4 5c5.2 0 8 2.7 8 9ZM12 11c0-4.4 2.2-7 7.5-7 0 4.6-1.8 7-7.5 7Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
 <span class="brand-copy"><span>{{ t.site_name }}</span><span class="brand-subtitle">Good food. Better together.</span></span>
 </a>
 <div class="nav-right">{% if admin_logged_in %}<a class="admin-link" href="{{ url_for('admin_dashboard') }}">{{ t.admin_dashboard }}</a>{% endif %}

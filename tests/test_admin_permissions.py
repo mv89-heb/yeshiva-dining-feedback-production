@@ -388,48 +388,102 @@ class AdminPermissionTests(unittest.TestCase):
         with app.app_context():
             self.assertIsNone(db.session.get(AdminLoginAttempt, attempt_id))
 
-    def test_superadmin_can_reset_all_feedback_data_safely_and_meal_ui_is_hidden(self):
-        today = datetime.now(ZoneInfo("Asia/Jerusalem")).date()
+    def test_survey_time_window_single_vote_reset_and_preserved_history(self):
+        from app import AnonymousSubmission, SurveyRound, seed_default_dishes
+        today_str = datetime.now(ZoneInfo("Asia/Jerusalem")).date().isoformat()
         with app.app_context():
-            from app import AnonymousSubmission, seed_default_dishes
             seed_default_dishes()
-            fb = Feedback(meal_date=today, meal_type="lunch")
-            db.session.add(fb)
-            db.session.flush()
-            db.session.add(DishRating(feedback_id=fb.id, dish_slug="pizza", category="dish", rating=5))
-            db.session.add(AnonymousSubmission(respondent_hash="abc123", meal_date=today, meal_type="lunch"))
-            db.session.commit()
 
-        # Non-superadmin cannot reset feedback data.
+        # Viewer without manage permission cannot configure schedule or reset survey.
         self.login("viewer", "ViewerTestPassword1!")
-        self.assertEqual(self.client.post("/admin/security/reset-feedback", data={
-            "confirm_text": "RESET", "password": "ViewerTestPassword1!",
-        }).status_code, 403)
+        self.assertEqual(self.client.post("/admin/survey/schedule", data={"preset": "60m"}).status_code, 403)
+        self.assertEqual(self.client.post("/admin/survey/reset", data={"duration": "60m"}).status_code, 403)
 
         self.login("admin", "StrongTestPassword1!")
         dash = self.client.get("/admin")
         self.assertNotIn(b'name="meal_type"', dash.data)
-        self.assertIn(b"reset-feedback", dash.data)
+        self.assertIn(b"survey-control", dash.data)
+        self.assertIn(b"survey-history", dash.data)
+        self.assertNotIn(b"reset-feedback", dash.data)
 
-        # Wrong confirmation text does not delete anything.
-        self.client.post("/admin/security/reset-feedback", data={
-            "confirm_text": "NOPE", "password": "StrongTestPassword1!",
+        # Configure a 60-minute survey window.
+        sched = self.client.post("/admin/survey/schedule", data={"preset": "60m"}, follow_redirects=False)
+        self.assertEqual(sched.status_code, 302)
+
+        student = app.test_client()
+        page = student.get("/feedback")
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn("🍕".encode("utf-8"), page.data)
+        self.assertNotIn(b"dish-emoji", page.data)
+
+        # Student votes once in Round #1 -> succeeds.
+        v1 = student.post("/feedback", data={
+            "meal_date": today_str, "meal_type": "lunch",
+            "dish_slug": "pizza", "dish_rating_pizza": "5",
         })
-        with app.app_context():
-            self.assertEqual(Feedback.query.count(), 1)
+        self.assertEqual(v1.status_code, 302)
 
-        # Valid confirmation + password clears feedback/ratings while preserving users and dishes.
-        resp = self.client.post("/admin/security/reset-feedback", data={
-            "confirm_text": "RESET", "password": "StrongTestPassword1!",
+        # Second vote from same browser during the same survey window is blocked (even with different meal_type!).
+        v2 = student.post("/feedback", data={
+            "meal_date": today_str, "meal_type": "dinner",
+            "dish_slug": "schnitzel", "dish_rating_schnitzel": "4",
+        })
+        self.assertEqual(v2.status_code, 409)
+
+        # Manager resets survey to start Round #2 -> history from Round #1 is preserved!
+        reset_resp = self.client.post("/admin/survey/reset", data={
+            "label": "Round Two", "duration": "60m",
         }, follow_redirects=False)
-        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(reset_resp.status_code, 302)
+
+        # Same student browser can now vote once in Round #2, then is blocked again.
+        v3 = student.post("/feedback", data={
+            "meal_date": today_str, "meal_type": "lunch",
+            "dish_slug": "schnitzel", "dish_rating_schnitzel": "5",
+        })
+        self.assertEqual(v3.status_code, 302)
+        v4 = student.post("/feedback", data={
+            "meal_date": today_str, "meal_type": "lunch",
+            "dish_slug": "falafel", "dish_rating_falafel": "4",
+        })
+        self.assertEqual(v4.status_code, 409)
+
+        # Verify BOTH rounds and ALL feedback history remain intact!
         with app.app_context():
-            from app import AnonymousSubmission
-            self.assertEqual(Feedback.query.count(), 0)
-            self.assertEqual(DishRating.query.count(), 0)
-            self.assertEqual(AnonymousSubmission.query.count(), 0)
-            self.assertGreaterEqual(AdminUser.query.count(), 3)
-            self.assertGreaterEqual(Dish.query.count(), 38)
+            rounds = SurveyRound.query.order_by(SurveyRound.id.asc()).all()
+            self.assertEqual(len(rounds), 2)
+            self.assertFalse(rounds[0].is_active)
+            self.assertTrue(rounds[1].is_active)
+            self.assertEqual(Feedback.query.count(), 2)
+            self.assertEqual(DishRating.query.count(), 2)
+            self.assertEqual(AnonymousSubmission.query.count(), 2)
+            r1_id, r2_id = rounds[0].id, rounds[1].id
+
+        # Dashboard can inspect Round #1, Round #2, or full history.
+        r1_dash = self.client.get(f"/admin?round_id={r1_id}")
+        self.assertIn(b"Pizza", r1_dash.data)
+        self.assertNotIn(b"Schnitzel (5/5)", r1_dash.data)
+
+        r2_dash = self.client.get(f"/admin?round_id={r2_id}")
+        self.assertIn(b"Schnitzel (5/5)", r2_dash.data)
+        self.assertNotIn(b"Pizza (5/5)", r2_dash.data)
+
+        # Closed survey window blocks new votes with 403.
+        now_il = datetime.now(ZoneInfo("Asia/Jerusalem"))
+        past_start = (now_il - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M")
+        past_end = (now_il - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")
+        self.client.post("/admin/survey/schedule", data={
+            "starts_at": past_start, "ends_at": past_end, "label": "Closed Test",
+        })
+        other_student = app.test_client()
+        closed_page = other_student.get("/feedback")
+        self.assertEqual(closed_page.status_code, 200)
+        self.assertIn(b"currently closed", closed_page.data)
+        blocked_post = other_student.post("/feedback", data={
+            "meal_date": today_str, "meal_type": "lunch",
+            "dish_slug": "pizza", "dish_rating_pizza": "5",
+        })
+        self.assertEqual(blocked_post.status_code, 403)
 
     def test_manager_can_pin_todays_dishes_to_top_of_survey(self):
         import re

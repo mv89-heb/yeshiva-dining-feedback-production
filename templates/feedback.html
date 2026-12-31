@@ -2,15 +2,31 @@
 {% block title %}{{ t.give_feedback }} · {{ t.site_name }}{% endblock %}
 {% block content %}
 <section class="student-intro">
-  <div class="intro-topline"><span class="live-dot"></span>{{ "STUDENT VOICE" if not is_hebrew else "הקול של התלמידים" }} <span class="intro-separator">/</span> {{ "DISH RATINGS" if not is_hebrew else "דירוג מנות" }}</div>
+  <div class="intro-topline">{{ "STUDENT VOICE" if not is_hebrew else "הקול של התלמידים" }} <span class="intro-separator">/</span> {{ "DISH RATINGS" if not is_hebrew else "דירוג מנות" }}</div>
   <h1>{{ "Rate today’s dishes" if not is_hebrew else "דרגו את המנות של היום" }}</h1>
-  <p>{{ "Tap the dishes you ate and pick 1–5 stars — takes 10 seconds, zero clutter." if not is_hebrew else "לחצו על המנות שאכלתם וסמנו 1–5 כוכבים — לוקח 10 שניות ובלי חיפושים ארוכים." }}</p>
+  <p>{{ "Tap the dishes you ate and pick 1–5 stars — takes 10 seconds, completely anonymous." if not is_hebrew else "לחצו על המנות שאכלתם וסמנו 1–5 כוכבים — לוקח 10 שניות ואנונימי לגמרי." }}</p>
   <div class="intro-pills">
-    <span>⚡ {{ "10 seconds" if not is_hebrew else "10 שניות" }}</span>
-    <span>🕶️ {{ "Anonymous" if not is_hebrew else "אנונימי" }}</span>
-    <span>🍽️ {{ menu_dishes|length }} {{ "dishes" if not is_hebrew else "מנות" }}</span>
+    <span>{{ "10 seconds" if not is_hebrew else "10 שניות" }}</span>
+    <span>{{ "Anonymous" if not is_hebrew else "אנונימי" }}</span>
+    <span>{{ menu_dishes|length }} {{ "dishes" if not is_hebrew else "מנות" }}</span>
+    {% if survey_state == 'open' and survey_ends_str %}
+    <span class="pill-window">{{ ("פתוח עד " ~ survey_ends_str) if is_hebrew else ("Open until " ~ survey_ends_str) }}</span>
+    {% endif %}
   </div>
 </section>
+
+{% if survey_state != 'open' %}
+<section class="card survey-closed-card" role="status" aria-live="polite">
+  {% if survey_state == 'scheduled' %}
+  <h2>{{ "הסקר ייפתח בקרוב" if is_hebrew else "The survey opens soon" }}</h2>
+  <p class="muted">{{ ("הסקר מתוזמן להיפתח בתאריך " ~ survey_starts_str ~ (". סגירה: " ~ survey_ends_str if survey_ends_str else ".")) if is_hebrew else ("This survey is scheduled to open at " ~ survey_starts_str ~ (". Closes: " ~ survey_ends_str if survey_ends_str else ".")) }}</p>
+  {% else %}
+  <h2>{{ "הסקר סגור כרגע" if is_hebrew else "This survey is currently closed" }}</h2>
+  <p class="muted">{{ ("זמן ההצבעה הסתיים" ~ (" (" ~ survey_ends_str ~ ")" if survey_ends_str else "") ~ ". נסו שוב כשהסקר הבא ייפתח.") if is_hebrew else ("The voting window has closed" ~ (" (" ~ survey_ends_str ~ ")" if survey_ends_str else "") ~ ". Please check back when the next survey opens.") }}</p>
+  {% endif %}
+  <a class="btn secondary" href="{{ url_for('index') }}">{{ t.return_home }}</a>
+</section>
+{% else %}
 <form class="student-form" id="student-feedback-form" method="post" action="{{ url_for('feedback') }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" id="meal_date" name="meal_date" value="{{ current_date.isoformat() }}">
@@ -18,11 +34,10 @@
   <div class="honeypot" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
   <section class="dish-panel" id="dish-panel">
     <div class="dish-heading">
-      <span class="dish-icon" aria-hidden="true">🍽️</span>
       <div>
         <span class="panel-kicker">{{ "WHAT DID YOU EAT TODAY?" if not is_hebrew else "מה אכלתם היום?" }}</span>
         <h2>{{ "Pick your dishes & tap stars" if not is_hebrew else "בחרו מנה ודרגו בכוכבים" }}</h2>
-        <p>{{ "Tap any dish tile to open its stars. 1 = Not great · 5 = Fire!" if not is_hebrew else "לחצו על כל מנה כדי לפתוח דירוג כוכבים. 1 = לא טוב · 5 = אש!" }}</p>
+        <p>{{ "Tap any dish tile to open its stars. 1 = Poor · 5 = Great." if not is_hebrew else "לחצו על כל מנה כדי לפתוח דירוג כוכבים. 1 = לא טוב · 5 = מצוין." }}</p>
       </div>
     </div>
     <div class="search-wrap">
@@ -42,7 +57,7 @@
     <div id="dish-list" class="dish-list is-compact-grid">
       {% if has_featured_dishes %}
       <div class="catalog-divider is-spotlight" data-divider="featured">
-        <span>🔥 {{ "מוגשות ומדורגות היום — נגיעה אחת לדירוג" if is_hebrew else "Today’s active dishes — tap a star directly" }}</span>
+        <span>{{ "מוגשות ומדורגות היום — נגיעה אחת לדירוג" if is_hebrew else "Today’s active dishes — tap a star directly" }}</span>
       </div>
       {% endif %}
       {% set ns = namespace(shown_more_divider=false) %}
@@ -57,14 +72,13 @@
         <div class="dish-item-top">
           <label class="dish-item-choice">
             <input type="checkbox" name="dish_slug" value="{{ dish.slug }}">
-            <span class="dish-emoji" aria-hidden="true">{{ dish.icon }}</span>
             <span class="dish-title-wrap">
               <span class="dish-title">{{ dish.he if is_hebrew else dish.en }}</span>
               <span class="dish-meta-row">
                 {% if dish.pinned %}
-                <span class="dish-today-badge">🔥 {{ "היום בתפריט" if is_hebrew else "Served today" }}</span>
+                <span class="dish-today-badge">{{ "היום בתפריט" if is_hebrew else "Served today" }}</span>
                 {% elif dish.today_count > 0 %}
-                <span class="dish-today-badge">🔥 {{ (dish.today_count ~ " דירוגים היום") if is_hebrew else (dish.today_count ~ " rated today") }}</span>
+                <span class="dish-today-badge">{{ (dish.today_count ~ " דירוגים היום") if is_hebrew else (dish.today_count ~ " rated today") }}</span>
                 {% else %}
                 <span class="dish-diet-tag is-{{ dish.diet_type }}">{{ diet_types[dish.diet_type][1] if is_hebrew else diet_types[dish.diet_type][0] }}</span>
                 {% endif %}
@@ -105,13 +119,13 @@
   <div class="submit-sticky" id="submit-dock">
     <div class="dock-summary">
       <div class="dock-live" id="dock-live-summary">{{ "Tap any dish above to rate it" if not is_hebrew else "לחצו על המנות שאכלתם כדי לדרג" }}</div>
-      <div class="privacy-note"><span aria-hidden="true">🔒</span><span>{{ "100% anonymous · no name or ID" if not is_hebrew else "אנונימי לגמרי · בלי שם או זיהוי" }}</span></div>
+      <div class="privacy-note"><span>{{ "100% anonymous · one vote per browser in this survey" if not is_hebrew else "אנונימי לגמרי · הצבעה אחת לכל דפדפן בסקר זה" }}</span></div>
     </div>
-    <button class="btn submit-btn" id="submit-feedback" type="submit"><span>{{ "Send my ratings" if not is_hebrew else "שליחת הדירוגים" }}</span><span aria-hidden="true">🚀</span></button>
+    <button class="btn submit-btn" id="submit-feedback" type="submit"><span>{{ "Send my ratings" if not is_hebrew else "שליחת הדירוגים" }}</span></button>
   </div>
 </form>
 <details class="suggest-box">
-  <summary>💡 {{ "חסרה מנה ברשימה? הציעו למטבח" if is_hebrew else "Missing a dish? Suggest one to the kitchen" }}</summary>
+  <summary>{{ "חסרה מנה ברשימה? הציעו למטבח" if is_hebrew else "Missing a dish? Suggest one to the kitchen" }}</summary>
   <form class="suggest-form" method="post" action="{{ url_for('suggest_dish') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="next" value="/feedback">
@@ -127,27 +141,26 @@
     </div>
   </form>
 </details>
+{% endif %}
+
 <div class="manager-access">
   <a class="manager-access-link" href="{{ url_for('admin_dashboard') if admin_logged_in else url_for('admin_login') }}" rel="nofollow">
-    <span aria-hidden="true">🔐</span>
     <span>{{ t.admin_dashboard if admin_logged_in else t.admin_login }}</span>
   </a>
 </div>
 <style>
-.student-intro{position:relative;overflow:hidden;padding:1.6rem 1.7rem 1.75rem;border-radius:28px;background:radial-gradient(circle at 90% 18%,rgba(244,193,98,.26),transparent 38%),linear-gradient(125deg,#0f352c 0%,#175343 62%,#237058 100%);color:#fff;margin:.15rem 0 1.1rem;box-shadow:0 20px 45px rgba(15,53,44,.2)}
-.student-intro:after{content:"";position:absolute;width:210px;height:210px;border:1px solid rgba(255,255,255,.11);border-radius:50%;right:-55px;top:-80px;box-shadow:0 0 0 28px rgba(255,255,255,.035),0 0 0 56px rgba(255,255,255,.02)}
-html[dir=rtl] .student-intro:after{right:auto;left:-55px}
+.student-intro{position:relative;overflow:hidden;padding:1.6rem 1.7rem 1.75rem;border-radius:28px;background:radial-gradient(circle at 90% 18%,rgba(244,193,98,.24),transparent 38%),linear-gradient(125deg,#0f352c 0%,#175343 62%,#237058 100%);color:#fff;margin:.15rem 0 1.1rem;box-shadow:0 20px 45px rgba(15,53,44,.2)}
 .intro-topline{position:relative;z-index:1;display:flex;align-items:center;gap:.5rem;font-size:.7rem;font-weight:850;letter-spacing:.12em;color:#f5d698}
-.live-dot{width:8px;height:8px;border-radius:50%;background:#f4c162;box-shadow:0 0 0 4px rgba(244,193,98,.2)}
 .intro-separator{opacity:.55}
 .student-intro h1{position:relative;z-index:1;color:#fff;font-size:clamp(2.1rem,7vw,3.3rem);line-height:1.03;letter-spacing:-.05em;margin:.8rem 0 .55rem;max-width:15ch}
 .student-intro p{position:relative;z-index:1;color:#e0f0e6;margin:0;max-width:44ch;font-size:1rem;line-height:1.58}
 .intro-pills{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:.45rem;margin-top:1.1rem}
 .intro-pills span{border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.1);border-radius:999px;padding:.38rem .75rem;font-size:.77rem;font-weight:700;color:#fff}
+.intro-pills .pill-window{background:rgba(244,193,98,.22);border-color:rgba(244,193,98,.45);color:#fff6de}
+.survey-closed-card{max-width:640px;margin:1.4rem auto;text-align:center;padding:2rem 1.5rem}
 .student-form{max-width:860px;margin:0 auto}
 .dish-panel{background:linear-gradient(155deg,#fffefa 0%,#f5f8ef 100%);border:1px solid #dce6db;border-radius:26px;padding:1.25rem;margin:1rem 0;box-shadow:0 12px 32px rgba(20,54,41,.06)}
 .dish-heading{display:flex;gap:.85rem;align-items:flex-start;margin-bottom:.95rem}
-.dish-icon{flex:0 0 48px;width:48px;height:48px;display:grid;place-items:center;border-radius:16px;background:linear-gradient(145deg,#fef3dc,#f6e2b4);font-size:1.5rem;box-shadow:0 6px 14px rgba(186,133,44,.15)}
 .panel-kicker{font-size:.69rem;letter-spacing:.11em;color:#a0682f;font-weight:900}
 .dish-heading h2{margin:.12rem 0 .25rem;font-size:1.26rem;color:#12382d}
 .dish-heading p{margin:0;color:#627468;font-size:.86rem;line-height:1.45}
@@ -171,24 +184,22 @@ html[dir=rtl] .student-intro:after{right:auto;left:-55px}
 .dish-item:hover{border-color:#b9d1bf;box-shadow:0 7px 18px rgba(18,59,50,.07)}
 .dish-item[hidden]{display:none}
 .dish-item.is-featured{grid-column:1/-1;border-color:#e9c983;background:linear-gradient(145deg,#fffdf6 0%,#f7fbf4 100%);box-shadow:0 8px 22px rgba(173,124,33,.1)}
-.dish-item.is-compact:not(.is-selected):not(:has(.dish-item-choice input:checked)){padding:.68rem .72rem;cursor:pointer}
+.dish-item.is-compact:not(.is-selected):not(:has(.dish-item-choice input:checked)){padding:.72rem .78rem;cursor:pointer}
 .dish-item.is-compact:not(.is-selected):not(:has(.dish-item-choice input:checked)) .dish-item-rating{display:none}
 .dish-item.is-compact:not(.is-selected):not(:has(.dish-item-choice input:checked)) .dish-item-choice input{width:17px;height:17px}
 .dish-item:has(.dish-item-choice input:checked),.dish-item.is-selected{grid-column:1/-1;border-color:#247353;background:linear-gradient(160deg,#f3fbf2 0%,#fffdf6 100%);box-shadow:0 10px 24px rgba(24,92,66,.13)}
 .dish-item-top{display:flex;align-items:flex-start;justify-content:space-between;gap:.45rem;min-width:0}
-.dish-item-choice{display:flex;align-items:center;gap:.55rem;flex:1 1 auto;min-width:0;cursor:pointer}
+.dish-item-choice{display:flex;align-items:center;gap:.58rem;flex:1 1 auto;min-width:0;cursor:pointer}
 .dish-item-choice input{flex:0 0 auto;width:19px;height:19px;accent-color:#1c6649;cursor:pointer}
-.dish-emoji{flex:0 0 36px;width:36px;height:36px;display:grid;place-items:center;border-radius:11px;background:#f4f7f1;font-size:1.25rem;line-height:1;transition:transform .18s,background .18s}
-.dish-item.is-featured .dish-emoji,.dish-item.is-selected .dish-emoji{background:#fef1d4;transform:scale(1.05)}
-.dish-title-wrap{display:grid;gap:.14rem;min-width:0}
-.dish-title{font-weight:800;font-size:.89rem;color:#1b382b;line-height:1.22;overflow-wrap:anywhere}
-.dish-item.is-featured .dish-title,.dish-item.is-selected .dish-title{font-size:.98rem;font-weight:850}
+.dish-title-wrap{display:grid;gap:.18rem;min-width:0}
+.dish-title{font-weight:800;font-size:.92rem;color:#1b382b;line-height:1.25;overflow-wrap:anywhere}
+.dish-item.is-featured .dish-title,.dish-item.is-selected .dish-title{font-size:1rem;font-weight:850}
 .dish-meta-row{display:flex;flex-wrap:wrap;gap:.25rem}
-.dish-diet-tag{display:inline-flex;align-items:center;width:max-content;padding:.06rem .42rem;border-radius:999px;font-size:.64rem;font-weight:800;background:#eef4ee;color:#3d5f4c}
+.dish-diet-tag{display:inline-flex;align-items:center;width:max-content;padding:.06rem .44rem;border-radius:999px;font-size:.66rem;font-weight:800;background:#eef4ee;color:#3d5f4c}
 .dish-diet-tag.is-dairy{background:#edf3fb;color:#2e5580}
 .dish-diet-tag.is-parve{background:#f9f2e3;color:#7a5820}
-.dish-today-badge{display:inline-flex;align-items:center;width:max-content;padding:.08rem .48rem;border-radius:999px;font-size:.67rem;font-weight:850;background:#fef1cf;color:#85510d;border:1px solid #f0d289}
-.dish-vibe{flex:0 0 auto;display:inline-flex;align-items:center;gap:.2rem;padding:.24rem .6rem;border-radius:999px;font-size:.74rem;font-weight:850;white-space:nowrap;animation:vibe-pop .22s cubic-bezier(.2,.9,.3,1.25)}
+.dish-today-badge{display:inline-flex;align-items:center;width:max-content;padding:.08rem .5rem;border-radius:999px;font-size:.68rem;font-weight:850;background:#fef1cf;color:#85510d;border:1px solid #f0d289}
+.dish-vibe{flex:0 0 auto;display:inline-flex;align-items:center;padding:.24rem .62rem;border-radius:999px;font-size:.74rem;font-weight:850;white-space:nowrap;animation:vibe-pop .22s cubic-bezier(.2,.9,.3,1.25)}
 .dish-vibe[hidden]{display:none}
 .dish-vibe.vibe-5{background:#fef0cc;color:#7c4f0a;border:1px solid #f0cf7b}
 .dish-vibe.vibe-4{background:#e5f5ea;color:#1b5c3a;border:1px solid #b5dec2}
@@ -221,7 +232,7 @@ html[dir=rtl] .student-intro:after{right:auto;left:-55px}
 .submit-sticky.is-ready{border-color:#267354;box-shadow:0 16px 40px rgba(18,75,54,.22)}
 .dock-summary{display:grid;gap:.2rem;text-align:center}
 .dock-live{font-size:.88rem;font-weight:850;color:#174233}
-.privacy-note{display:flex;align-items:center;justify-content:center;gap:.4rem;color:#6c7e73;font-size:.73rem;margin:0}
+.privacy-note{display:flex;align-items:center;justify-content:center;color:#6c7e73;font-size:.73rem;margin:0}
 .submit-btn{width:100%;min-height:54px;display:flex;justify-content:center;align-items:center;gap:.65rem;border-radius:16px;background:#3a6a58;border-color:#3a6a58;font-size:1.02rem;font-weight:850;transition:all .18s}
 .submit-sticky.is-ready .submit-btn{background:linear-gradient(135deg,#155942 0%,#1f7a58 100%);border-color:#155942;box-shadow:0 10px 24px rgba(21,89,66,.28)}
 .submit-sticky.is-ready .submit-btn:hover{transform:translateY(-2px);box-shadow:0 14px 28px rgba(21,89,66,.35)}
@@ -234,7 +245,7 @@ html[dir=rtl] .student-intro:after{right:auto;left:-55px}
 .suggest-fields{display:grid;grid-template-columns:minmax(0,1fr) 130px auto;gap:.5rem;align-items:center}
 .suggest-fields input,.suggest-fields select{min-height:44px;padding:.55rem .75rem;border:1.5px solid #d1dfd1;border-radius:12px;background:#fff;color:#1e3528;font:inherit;width:100%;min-width:0}
 .suggest-btn{min-height:44px;padding:.55rem 1rem;font-size:.86rem;white-space:nowrap}
-.manager-access-link{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;max-width:100%;padding:.5rem .95rem;border:1px solid #d7e2d7;border-radius:999px;background:rgba(255,254,250,.88);color:#4c6155;text-decoration:none;font-size:.8rem;font-weight:750;transition:all .18s}
+.manager-access-link{display:inline-flex;align-items:center;justify-content:center;max-width:100%;padding:.5rem .95rem;border:1px solid #d7e2d7;border-radius:999px;background:rgba(255,254,250,.88);color:#4c6155;text-decoration:none;font-size:.8rem;font-weight:750;transition:all .18s}
 .manager-access-link:hover{background:#edf4ee;border-color:#b6cbb9;color:#123b32}
 .honeypot{position:absolute;inset-inline-start:0;top:0;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0}
 @keyframes star-pop{0%{transform:scale(.85)}55%{transform:scale(1.16)}100%{transform:scale(1)}}
@@ -248,7 +259,7 @@ html[dir=rtl] .student-intro:after{right:auto;left:-55px}
   .submit-btn{width:auto}
 }
 @media(max-width:700px){
-  .student-intro,.student-form,.dish-panel,.submit-sticky{width:100%;max-width:100%;min-width:0}
+  .student-intro,.student-form,.dish-panel,.submit-sticky,.survey-closed-card{width:100%;max-width:100%;min-width:0}
   .student-intro{padding:1.2rem 1.05rem;border-radius:20px}
   .student-intro h1{max-width:100%;font-size:clamp(1.85rem,9vw,2.65rem);overflow-wrap:anywhere}
   .intro-topline{flex-wrap:wrap;gap:.35rem;font-size:.64rem}
@@ -259,10 +270,9 @@ html[dir=rtl] .student-intro:after{right:auto;left:-55px}
   .dish-list{grid-template-columns:minmax(0,1fr);width:100%;max-width:100%;min-width:0}
   .dish-list.is-compact-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
   .dish-item,.dish-item-top,.dish-item-choice,.dish-item-rating,.dish-reasons{width:100%;max-width:100%;min-width:0}
-  .dish-item.is-compact:not(.is-selected){padding:.58rem .55rem;border-radius:14px}
-  .dish-item.is-compact:not(.is-selected) .dish-item-choice{gap:.4rem}
-  .dish-item.is-compact:not(.is-selected) .dish-emoji{flex-basis:30px;width:30px;height:30px;font-size:1.05rem;border-radius:9px}
-  .dish-item.is-compact:not(.is-selected) .dish-title{font-size:.8rem}
+  .dish-item.is-compact:not(.is-selected){padding:.62rem .58rem;border-radius:14px}
+  .dish-item.is-compact:not(.is-selected) .dish-item-choice{gap:.42rem}
+  .dish-item.is-compact:not(.is-selected) .dish-title{font-size:.82rem}
   .dish-item.is-featured,.dish-item.is-selected{padding:.85rem}
   .dish-item .dish-stars{width:100%;max-width:100%;gap:.2rem}
   .dish-stars label{min-height:46px}
@@ -277,7 +287,6 @@ html[dir=rtl] .student-intro:after{right:auto;left:-55px}
 @media(max-width:340px){
   .student-intro{padding:1rem}
   .dish-list.is-compact-grid{gap:.4rem}
-  .dish-item.is-compact:not(.is-selected) .dish-emoji{display:none}
   .dish-stars .star-glyph{font-size:1.45rem}
 }
 @media(prefers-reduced-motion:reduce){.student-intro *,.student-form *{transition:none!important;animation:none!important}}

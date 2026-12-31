@@ -32,10 +32,10 @@
       many:n=>n+' dishes selected',
       dockEmpty:'Tap any dish above to rate it',
       dockPick:n=>(n===1?'1 dish picked':' '+n+' dishes picked').trim()+' — tap stars to rate',
-      dockAvg:(n,avg)=>(n===1?'1 dish rated':n+' dishes rated')+' · avg '+avg+'★',
+      dockAvg:(n,avg)=>(n===1?'1 dish rated':n+' dishes rated')+' · avg '+avg+'/5',
       missing:'Please rate each dish you selected.',
       required:'Select at least one dish before submitting.',
-      vibes:{1:'😕 Not great',2:'😐 Meh',3:'🙂 Okay',4:'😋 Tasty!',5:'🔥 Fire!'}
+      vibes:{1:'Poor',2:'Weak',3:'Okay',4:'Good',5:'Great'}
     },
     he:{
       none:'יש לבחור לפחות מנה אחת כדי להמשיך.',
@@ -43,10 +43,10 @@
       many:n=>'נבחרו '+n+' מנות',
       dockEmpty:'לחצו על המנות שאכלתם כדי לדרג',
       dockPick:n=>(n===1?'נבחרה מנה אחת':'נבחרו '+n+' מנות')+' — סמנו כוכבים לדירוג',
-      dockAvg:(n,avg)=>(n===1?'דורגה מנה אחת':'דורגו '+n+' מנות')+' · ממוצע '+avg+'★',
+      dockAvg:(n,avg)=>(n===1?'דורגה מנה אחת':'דורגו '+n+' מנות')+' · ממוצע '+avg+'/5',
       missing:'יש לדרג כל מנה שבחרתם.',
       required:'יש לבחור לפחות מנה אחת לפני השליחה.',
-      vibes:{1:'😕 לא טוב',2:'😐 חלש',3:'🙂 סבבה',4:'😋 טעים!',5:'🔥 אש!'}
+      vibes:{1:'לא טוב',2:'חלש',3:'בסדר',4:'טוב מאוד',5:'מצוין'}
     }
   };
 

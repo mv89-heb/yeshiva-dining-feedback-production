@@ -8,9 +8,9 @@ from datetime import datetime, timedelta
 from flask import abort, request, session
 from sqlalchemy import func
 
-from dining_app.catalog import DIET_TYPES, DISH_REASON_MAP, dish_icon_for
+from dining_app.catalog import DIET_TYPES, DISH_REASON_MAP
 from dining_app.i18n import current_israel_now, format_israel_datetime, translate
-from dining_app.models import DishRating, Feedback, PortionRating, db, get_all_dish_labels
+from dining_app.models import DishRating, Feedback, PortionRating, SurveyRound, db, get_all_dish_labels, survey_round_state
 from dining_app.security import csv_safe_cell
 
 RECENT_PER_PAGE = 25
@@ -21,8 +21,18 @@ def parse_dashboard_filters():
     date_to_raw = request.args.get("date_to", "").strip()
     meal_filter = request.args.get("meal_type", "").strip().lower()
     dish_filter = request.args.get("dish_slug", "").strip()
+    round_filter_raw = request.args.get("round_id", "").strip()
     sort_by = request.args.get("sort", "avg_desc").strip().lower()
     show_legacy = request.args.get("show_legacy", "") == "1"
+
+    round_filter = None
+    if round_filter_raw:
+        try:
+            round_filter = int(round_filter_raw)
+            if round_filter <= 0:
+                raise ValueError()
+        except ValueError:
+            abort(400, description="Invalid survey round filter.")
 
     try:
         date_from = datetime.strptime(date_from_raw, "%Y-%m-%d").date() if date_from_raw else None
@@ -48,6 +58,8 @@ def parse_dashboard_filters():
         "date_to": date_to,
         "meal_filter": meal_filter,
         "dish_filter": dish_filter,
+        "round_filter": round_filter,
+        "round_filter_raw": round_filter_raw,
         "sort_by": sort_by,
         "show_legacy": show_legacy,
         "page": page,
@@ -55,6 +67,8 @@ def parse_dashboard_filters():
 
 
 def _apply_feedback_filters(query, filters):
+    if filters.get("round_filter"):
+        query = query.filter(Feedback.survey_round_id == filters["round_filter"])
     if filters["date_from"]:
         query = query.filter(Feedback.meal_date >= filters["date_from"])
     if filters["date_to"]:
@@ -90,8 +104,10 @@ def compute_dashboard_analytics(filters):
     feedback_query = _apply_feedback_filters(Feedback.query, filters)
     total = feedback_query.count()
 
-    # Filtered DishRating query (joined to Feedback for date/meal filters)
+    # Filtered DishRating query (joined to Feedback for date/meal/round filters)
     dish_base = db.session.query(DishRating).join(Feedback, Feedback.id == DishRating.feedback_id)
+    if filters.get("round_filter"):
+        dish_base = dish_base.filter(Feedback.survey_round_id == filters["round_filter"])
     if filters["date_from"]:
         dish_base = dish_base.filter(Feedback.meal_date >= filters["date_from"])
     if filters["date_to"]:
@@ -369,43 +385,87 @@ def build_whatsapp_summary(analytics, filters, is_he=True):
 
     if is_he:
         lines = [
-            f"🍽️ *סיכום דירוג מנות — חדר האוכל בישיבה* ({period})",
-            f"📊 {total} משובים · {dish_count} דירוגי מנות · ממוצע כללי: *{avg_str}*",
+            f"*סיכום דירוג מנות — חדר האוכל בישיבה* ({period})",
+            f"{total} משובים · {dish_count} דירוגי מנות · ממוצע כללי: *{avg_str}*",
         ]
         if analytics["top_dishes"]:
             lines.append("")
-            lines.append("🏆 *המנות הכי אהובות:*")
+            lines.append("*המנות הכי אהובות:*")
             for item in analytics["top_dishes"]:
-                lines.append(f"• {item['name']} — {item['average']:.2f}★ ({item['count']} דירוגים)")
+                lines.append(f"- {item['name']}: {item['average']:.2f}/5 ({item['count']} דירוגים)")
         if analytics["attention_dishes"]:
             lines.append("")
-            lines.append("⚠️ *דורש תשומת לב:*")
+            lines.append("*דורש תשומת לב:*")
             for item in analytics["attention_dishes"]:
                 reasons = f" — {item['top_reasons']}" if item.get("top_reasons") else ""
-                lines.append(f"• {item['name']} — {item['average']:.2f}★ ({item['count']} דירוגים){reasons}")
+                lines.append(f"- {item['name']}: {item['average']:.2f}/5 ({item['count']} דירוגים){reasons}")
         if not analytics["top_dishes"] and not analytics["attention_dishes"]:
             lines.append("")
             lines.append("עדיין אין דירוגי מנות בטווח שנבחר.")
     else:
         lines = [
-            f"🍽️ *Yeshiva Dining — Dish Ratings Summary* ({period})",
-            f"📊 {total} responses · {dish_count} dish ratings · Overall avg: *{avg_str}*",
+            f"*Yeshiva Dining — Dish Ratings Summary* ({period})",
+            f"{total} responses · {dish_count} dish ratings · Overall avg: *{avg_str}*",
         ]
         if analytics["top_dishes"]:
             lines.append("")
-            lines.append("🏆 *Top rated dishes:*")
+            lines.append("*Top rated dishes:*")
             for item in analytics["top_dishes"]:
-                lines.append(f"• {item['name']} — {item['average']:.2f}★ ({item['count']} ratings)")
+                lines.append(f"- {item['name']}: {item['average']:.2f}/5 ({item['count']} ratings)")
         if analytics["attention_dishes"]:
             lines.append("")
-            lines.append("⚠️ *Needs attention:*")
+            lines.append("*Needs attention:*")
             for item in analytics["attention_dishes"]:
                 reasons = f" — {item['top_reasons']}" if item.get("top_reasons") else ""
-                lines.append(f"• {item['name']} — {item['average']:.2f}★ ({item['count']} ratings){reasons}")
+                lines.append(f"- {item['name']}: {item['average']:.2f}/5 ({item['count']} ratings){reasons}")
         if not analytics["top_dishes"] and not analytics["attention_dishes"]:
             lines.append("")
             lines.append("No dish ratings recorded in this range yet.")
     return "\n".join(lines)
+
+
+def compute_survey_history():
+    """Return all survey rounds (newest first) with vote counts, averages, and Israel timestamps."""
+    rounds = SurveyRound.query.order_by(SurveyRound.id.desc()).limit(100).all()
+    if not rounds:
+        return []
+    round_ids = [r.id for r in rounds]
+    vote_counts = {
+        rid: int(cnt)
+        for rid, cnt in db.session.query(Feedback.survey_round_id, func.count(Feedback.id))
+        .filter(Feedback.survey_round_id.in_(round_ids))
+        .group_by(Feedback.survey_round_id)
+        .all()
+    }
+    avg_by_round = {
+        rid: (float(avg), int(cnt))
+        for rid, avg, cnt in db.session.query(
+            Feedback.survey_round_id,
+            func.avg(DishRating.rating),
+            func.count(DishRating.id),
+        )
+        .join(DishRating, DishRating.feedback_id == Feedback.id)
+        .filter(Feedback.survey_round_id.in_(round_ids))
+        .group_by(Feedback.survey_round_id)
+        .all()
+    }
+    history = []
+    for r in rounds:
+        state, starts, ends = survey_round_state(r)
+        avg, rating_cnt = avg_by_round.get(r.id, (None, 0))
+        history.append({
+            "id": r.id,
+            "label": r.label,
+            "is_active": r.is_active,
+            "state": state,
+            "starts_str": format_israel_datetime(starts),
+            "ends_str": format_israel_datetime(ends) if ends else None,
+            "closed_str": format_israel_datetime(r.closed_at) if r.closed_at else None,
+            "votes": vote_counts.get(r.id, 0),
+            "rating_count": rating_cnt,
+            "average": avg,
+        })
+    return history
 
 
 def compute_weekly_leaderboard():
@@ -436,11 +496,10 @@ def compute_weekly_leaderboard():
     dish_labels = get_all_dish_labels()
     items = []
     for slug, avg, cnt in rows:
-        he_name, en_name, diet_type = dish_labels.get(slug, (slug, slug, "meat"))
+        he_name, en_name, _diet_type = dish_labels.get(slug, (slug, slug, "meat"))
         items.append({
             "slug": slug,
             "name": he_name if is_he else en_name,
-            "icon": dish_icon_for(slug, diet_type),
             "average": float(avg),
             "count": int(cnt),
         })
