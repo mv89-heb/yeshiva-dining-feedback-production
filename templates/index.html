@@ -3,51 +3,173 @@
 {% block content %}
 <section class="home-stage">
   <div class="home-hero">
-    <p class="home-kicker">{{ t.home_tagline }}</p>
-    <h1>{{ t.home_title }}</h1>
-    <p class="home-lead">{{ t.home_intro }}</p>
-    <div class="home-actions">
-      <a class="btn home-cta" href="{{ url_for('feedback') }}">{{ t.give_feedback }}</a>
-    </div>
-    <div class="home-dish-strip" aria-hidden="true">
-      {% for dish in menu_dishes[:6] %}
-      <span>{{ dish.he if is_hebrew else dish.en }}</span>
-      {% endfor %}
+    <div class="home-hero-grid">
+      <div class="home-hero-copy">
+        <div class="home-status-pills">
+          {% if survey_state == 'open' %}
+          <span class="hero-pill is-open">
+            {{ "סקר פתוח עכשיו" if is_hebrew else "Survey open now" }}
+            {% if survey_ends_str %} · {{ "נסגר ב־" if is_hebrew else "Closes " }}<span class="num-ltr">{{ survey_ends_str }}</span>{% endif %}
+          </span>
+          {% elif survey_state == 'scheduled' %}
+          <span class="hero-pill is-warn">{{ "ייפתח ב־" if is_hebrew else "Opens " }}<span class="num-ltr">{{ survey_starts_str }}</span></span>
+          {% else %}
+          <span class="hero-pill is-closed">{{ "הסקר סגור כרגע" if is_hebrew else "Survey currently closed" }}</span>
+          {% endif %}
+          <span class="hero-pill is-soft">{{ "אנונימי לגמרי" if is_hebrew else "100% anonymous" }}</span>
+        </div>
+
+        <h1>{{ t.home_title }}</h1>
+        <p class="home-lead">{{ t.home_intro }}</p>
+
+        <div class="home-actions">
+          <a class="btn home-cta" href="{{ url_for('feedback') }}">{{ t.give_feedback }}</a>
+          <span class="home-cta-note">{{ "פחות מ־30 שניות · ללא הרשמה" if is_hebrew else "Under 30 seconds · No login needed" }}</span>
+        </div>
+      </div>
+
+      <aside class="home-favorites-card" aria-label="{{ 'המנות האהובות השבוע' if is_hebrew else 'This week’s favorites' }}">
+        <div class="fav-head">
+          <h2>{{ "המנות האהובות השבוע" if is_hebrew else "This week’s favorites" }}</h2>
+          {% if leaderboard and leaderboard.weekly_responses > 0 %}
+          <span class="fav-count">{{ ("כבר " ~ leaderboard.weekly_responses ~ " דירוגים השבוע") if is_hebrew else (leaderboard.weekly_responses ~ " votes this week") }}</span>
+          {% else %}
+          <span class="fav-count">{{ "סבב חדש" if is_hebrew else "Fresh round" }}</span>
+          {% endif %}
+        </div>
+
+        {% if leaderboard and leaderboard.top_dishes %}
+        <ol class="fav-list">
+          {% for item in leaderboard.top_dishes %}
+          {% set pct = ((item.average / 5.0) * 100)|round|int %}
+          <li class="fav-item">
+            <div class="fav-row-top">
+              <span class="fav-name"><span class="num-ltr">{{ loop.index }}.</span> {{ item.name }}</span>
+              <span class="fav-score num-ltr">{{ "%.1f"|format(item.average) }} / 5 ★ <small>({{ item.count }})</small></span>
+            </div>
+            <div class="fav-bar"><span style="width:{{ pct }}%"></span></div>
+          </li>
+          {% endfor %}
+        </ol>
+        {% else %}
+        <ul class="fav-list">
+          {% for dish in menu_dishes[:3] %}
+          <li class="fav-item">
+            <div class="fav-row-top">
+              <span class="fav-name">{{ dish.he if is_hebrew else dish.en }}</span>
+              <span class="fav-diet is-{{ dish.diet_type }}">{{ diet_types[dish.diet_type][1] if is_hebrew else diet_types[dish.diet_type][0] }}</span>
+            </div>
+            <div class="fav-stars" aria-hidden="true">★★★★★</div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+
+        <p class="fav-foot">{{ "הדירוג שלך עוזר לשמור על המנות האהובות בתפריט" if is_hebrew else "Your vote helps keep student favorites on the menu." }}</p>
+      </aside>
     </div>
   </div>
 </section>
-<div class="grid home-benefits">
-  <section class="card benefit-card">
-    <h2>{{ t.quick_simple }}</h2>
-    <p class="muted">{{ t.quick_simple_desc }}</p>
+
+<section class="card home-dishes-card">
+  <div class="dishes-strip-head">
+    <h2>{{ "מנות שמחכות לדירוג שלכם היום" if is_hebrew else "Dishes ready for your rating today" }}</h2>
+    <span class="strip-count"><span class="num-ltr">{{ menu_dishes|length }}</span> {{ "מנות זמינות לדירוג" if is_hebrew else "dishes ready to rate" }}</span>
+  </div>
+  <div class="home-dish-strip">
+    {% for dish in menu_dishes[:8] %}
+    <a class="home-dish-chip" href="{{ url_for('feedback') }}">
+      <span class="chip-name">{{ dish.he if is_hebrew else dish.en }}</span>
+      <span class="chip-diet is-{{ dish.diet_type }}">{{ diet_types[dish.diet_type][1] if is_hebrew else diet_types[dish.diet_type][0] }}</span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+
+<div class="home-steps">
+  <section class="card step-card">
+    <span class="step-badge">{{ "שלב 1" if is_hebrew else "Step 1" }}</span>
+    <h2>{{ "בוחרים רק מה שאכלתם" if is_hebrew else "Pick only what you ate" }}</h2>
+    <p class="muted">{{ "חיפוש מהיר או סינון לפי קטגוריה, בלי טפסים ארוכים ובלי שאלות מיותרות." if is_hebrew else "Quick search and category filters — no long forms or extra questions." }}</p>
     <span class="feature-note">{{ t.feature_note_1 }}</span>
   </section>
-  <section class="card benefit-card">
+  <section class="card step-card">
+    <span class="step-badge">{{ "שלב 2" if is_hebrew else "Step 2" }}</span>
+    <h2>{{ t.quick_simple }}</h2>
+    <p class="muted">{{ t.quick_simple_desc }}</p>
+    <span class="feature-note">{{ "100% אנונימי" if is_hebrew else "100% anonymous" }}</span>
+  </section>
+  <section class="card step-card">
+    <span class="step-badge">{{ "שלב 3" if is_hebrew else "Step 3" }}</span>
     <h2>{{ t.help_improve }}</h2>
     <p class="muted">{{ t.help_improve_desc }}</p>
     <span class="feature-note">{{ t.feature_note_2 }}</span>
   </section>
 </div>
+
 <style>
-.home-stage{margin:.4rem 0 1.4rem}
-.home-hero{position:relative;overflow:hidden;padding:clamp(1.8rem,4.5vw,3rem) clamp(1.35rem,4vw,2.5rem);border-radius:18px;background:#FFFFFF;border:1px solid var(--line);color:var(--ink);box-shadow:var(--shadow);max-width:none}
-.home-kicker{display:inline-flex;align-items:center;margin:0 0 .85rem;padding:.32rem .75rem;border-radius:999px;background:#F0FDFA;border:1px solid #CCFBF1;color:var(--forest);font-size:.8rem;font-weight:600}
-.home-hero h1{margin:0 0 .75rem;color:var(--ink);font-size:clamp(2rem,5vw,3.1rem);line-height:1.15;letter-spacing:0;font-weight:700;max-width:18ch}
-[dir=rtl] .home-hero h1{max-width:20ch}
-.home-lead{margin:0 0 1.35rem;max-width:54ch;color:var(--muted);font-size:1.02rem;line-height:1.68}
-.home-actions{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center}
-.home-cta{min-width:210px;min-height:48px;padding:.75rem 1.45rem;border-radius:10px;background:var(--forest);border-color:var(--forest);color:#FFFFFF;font-size:1rem;font-weight:600}
-.home-cta:hover{background:var(--forest-2);border-color:var(--forest-2);color:#FFFFFF}
-.home-dish-strip{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:1.5rem;padding-top:1.1rem;border-top:1px solid var(--line)}
-.home-dish-strip span{display:inline-flex;align-items:center;padding:.32rem .72rem;border-radius:999px;background:#F8FAFC;border:1px solid var(--line);color:var(--ink);font-size:.82rem;font-weight:500}
-.home-benefits .benefit-card{min-height:155px;display:flex;flex-direction:column;align-items:flex-start;border-radius:14px}
-.feature-note{margin-top:auto;padding-top:.65rem;color:var(--forest);font-size:.8rem;font-weight:600}
+.home-stage{margin:.35rem 0 1.45rem}
+.home-hero{position:relative;overflow:hidden;padding:clamp(1.7rem,4vw,2.85rem) clamp(1.25rem,4vw,2.85rem);border-radius:24px;background:radial-gradient(ellipse at 12% 10%,rgba(254,243,199,.14),transparent 46%),linear-gradient(135deg,#134E4A 0%,#0F5E57 100%);color:#FFFFFF;box-shadow:0 16px 38px rgba(19,78,74,.16);max-width:none}
+.home-hero-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(300px,.88fr);gap:clamp(1.4rem,3.5vw,2.6rem);align-items:center}
+.home-hero-copy{display:grid;gap:.85rem;justify-items:start;min-width:0}
+.home-status-pills{display:flex;flex-wrap:wrap;gap:.45rem}
+.hero-pill{display:inline-flex;align-items:center;padding:.28rem .75rem;border-radius:999px;font-size:.78rem;font-weight:600}
+.hero-pill.is-open{background:var(--warn-bg);color:var(--warn-ink)}
+.hero-pill.is-warn{background:var(--warn-bg);color:var(--warn-ink)}
+.hero-pill.is-closed{background:var(--err-bg);color:var(--err-ink)}
+.hero-pill.is-soft{background:rgba(230,244,241,.16);border:1px solid rgba(230,244,241,.28);color:#E6F4F1}
+.home-hero h1{margin:.1rem 0 0;color:#FFFFFF;font-size:clamp(2.05rem,4.6vw,3.05rem);line-height:1.14;letter-spacing:0;font-weight:700;max-width:18ch}
+[dir=rtl] .home-hero h1{max-width:18ch}
+.home-lead{margin:0;max-width:50ch;color:#DCF2EE;font-size:1.02rem;line-height:1.68}
+.home-actions{display:flex;flex-wrap:wrap;gap:.85rem;align-items:center;margin-top:.45rem}
+.home-cta{min-width:215px;min-height:50px;padding:.78rem 1.65rem;border-radius:12px;background:#FEF3C7;border:1px solid #FDE68A;color:#134E4A;font-size:1rem;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,.14);transition:transform .14s,background .14s}
+.home-cta:hover{background:#FDE68A;border-color:#FCD34D;color:#0F3F3C;transform:translateY(-1px)}
+.home-cta-note{font-size:.82rem;font-weight:500;color:#CBEAE4}
+
+.home-favorites-card{background:#FFFFFF;color:var(--ink);border-radius:18px;padding:1.25rem 1.35rem;box-shadow:0 12px 28px rgba(0,0,0,.14);display:grid;gap:.75rem;min-width:0}
+.fav-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.45rem}
+.fav-head h2{margin:0;font-size:.98rem;font-weight:700;color:var(--ink)}
+.fav-count{display:inline-flex;padding:.18rem .6rem;border-radius:999px;background:var(--ok-bg);color:var(--ok-ink);font-size:.73rem;font-weight:600}
+.fav-list{list-style:none;margin:0;padding:0;display:grid;gap:.55rem}
+.fav-item{display:grid;gap:.38rem;padding:.62rem .8rem;border-radius:12px;background:var(--paper);border:1px solid var(--line)}
+.fav-row-top{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-width:0}
+.fav-name{font-size:.88rem;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+.fav-score{flex:0 0 auto;font-size:.8rem;font-weight:700;color:var(--gold);white-space:nowrap}
+.fav-score small{font-weight:500;color:var(--muted)}
+.fav-bar{height:6px;border-radius:999px;background:var(--soft);overflow:hidden}
+.fav-bar>span{display:block;height:100%;border-radius:999px;background:var(--forest-2)}
+.fav-stars{font-size:.95rem;letter-spacing:.12em;color:#D97706;line-height:1}
+.fav-diet,.chip-diet{display:inline-flex;align-items:center;padding:.1rem .52rem;border-radius:999px;font-size:.7rem;font-weight:600;background:var(--mint);color:var(--forest);white-space:nowrap}
+.fav-diet.is-dairy,.chip-diet.is-dairy{background:var(--soft);color:var(--ink)}
+.fav-diet.is-parve,.chip-diet.is-parve{background:var(--warn-bg);color:var(--warn-ink)}
+.fav-foot{margin:.1rem 0 0;font-size:.76rem;color:var(--muted)}
+
+.home-dishes-card{margin:0 0 1.4rem;border-radius:18px}
+.dishes-strip-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.85rem}
+.dishes-strip-head h2{margin:0;font-size:1.05rem;font-weight:700}
+.strip-count{display:inline-flex;padding:.2rem .66rem;border-radius:999px;background:var(--mint);color:var(--forest);font-size:.76rem;font-weight:600}
+.home-dish-strip{display:flex;flex-wrap:wrap;gap:.5rem}
+.home-dish-chip{display:inline-flex;align-items:center;gap:.45rem;padding:.45rem .8rem;border-radius:999px;background:var(--paper);border:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:.86rem;font-weight:600;transition:border-color .14s,background .14s}
+.home-dish-chip:hover{background:var(--mint);border-color:var(--forest-2);color:var(--forest)}
+
+.home-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;margin-bottom:.5rem}
+.step-card{margin:0;display:flex;flex-direction:column;align-items:flex-start;gap:.35rem;border-radius:16px}
+.step-badge{display:inline-flex;padding:.18rem .65rem;border-radius:999px;background:var(--mint);color:var(--forest);font-size:.74rem;font-weight:700;margin-bottom:.2rem}
+.step-card h2{margin:0;font-size:1.04rem}
+.step-card p{margin:0;font-size:.88rem}
+.feature-note{margin-top:auto;padding-top:.65rem;color:var(--forest-2);font-size:.8rem;font-weight:600}
+
+@media(max-width:920px){
+  .home-hero-grid{grid-template-columns:minmax(0,1fr);gap:1.35rem}
+  .home-steps{grid-template-columns:minmax(0,1fr)}
+}
 @media(max-width:700px){
-  .home-hero{padding:1.35rem 1.1rem;border-radius:22px}
-  .home-hero h1{font-size:clamp(2.05rem,9.5vw,3.1rem);max-width:100%}
+  .home-hero{padding:1.35rem 1.05rem;border-radius:20px}
+  .home-hero h1{font-size:clamp(1.9rem,8.5vw,2.6rem);max-width:100%}
+  .home-actions{width:100%}
   .home-cta{width:100%;min-width:0}
-  .home-dish-strip{gap:.38rem;margin-top:1.25rem}
-  .home-dish-strip span{font-size:.76rem;padding:.32rem .62rem}
+  .home-favorites-card{padding:1rem}
+  .home-dish-chip{font-size:.8rem;padding:.38rem .68rem}
 }
 </style>
 {% endblock %}

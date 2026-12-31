@@ -278,7 +278,9 @@ def common_template_values():
 
 @app.get("/")
 def index():
-    return render_template("index.html")
+    ctx = _survey_context()
+    leaderboard = compute_weekly_leaderboard() if os.environ.get("DATABASE_URL") else {"weekly_responses": 0, "top_dishes": []}
+    return render_template("index.html", leaderboard=leaderboard, **ctx)
 
 
 @app.get("/s/<int:round_id>")
