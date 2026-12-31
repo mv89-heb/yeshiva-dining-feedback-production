@@ -18,9 +18,9 @@
     <ol class="board-list">
       {% for item in leaderboard.top_dishes %}
       <li>
-        <span class="board-rank">{{ loop.index }}.</span>
+        <span class="board-rank num-ltr">{{ loop.index }}.</span>
         <span class="board-dish">{{ item.name }}</span>
-        <span class="board-score">{{ "%.1f"|format(item.average) }}/5 <small>({{ item.count }})</small></span>
+        <span class="board-score num-ltr">{{ "%.1f"|format(item.average) }}/5 <small>({{ item.count }})</small></span>
       </li>
       {% endfor %}
     </ol>

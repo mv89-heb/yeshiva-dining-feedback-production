@@ -404,6 +404,8 @@ class AdminPermissionTests(unittest.TestCase):
         self.assertNotIn(b'name="meal_type"', dash.data)
         self.assertIn(b"survey-control", dash.data)
         self.assertIn(b"survey-history", dash.data)
+        self.assertIn(b"admin-sidebar", dash.data)
+        self.assertIn(b'data-view-panel="summary"', dash.data)
         self.assertNotIn(b"reset-feedback", dash.data)
 
         # Configure a 60-minute survey window.
@@ -415,6 +417,8 @@ class AdminPermissionTests(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertNotIn("🍕".encode("utf-8"), page.data)
         self.assertNotIn(b"dish-emoji", page.data)
+        self.assertIn(b"notes-accordion", page.data)
+        self.assertIn(b'name="comments"', page.data)
 
         # Student votes once in Round #1 -> succeeds.
         v1 = student.post("/feedback", data={

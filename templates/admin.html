@@ -1,116 +1,143 @@
 {% extends "base.html" %}{% block title %}{{ t.admin_dashboard }} — {{ t.site_name }}{% endblock %}
 {% block head_extra %}<style>
-.admin-page{max-width:1160px;margin-inline:auto}
-.admin-hero{display:flex;align-items:center;justify-content:space-between;gap:1.5rem;max-width:none;margin:0 0 1.1rem;padding:1.45rem clamp(1.2rem,3vw,2rem);border-radius:24px;background:linear-gradient(120deg,#123b32 0%,#1b5949 72%,#2e7057 100%);box-shadow:0 16px 36px rgba(18,59,50,.16);color:#fff}
-.admin-hero .eyebrow{color:#f1cb8b}.admin-hero .eyebrow:before{background:#e9b968}
-.admin-hero h1{margin:.25rem 0 .45rem;color:#fff;font-size:clamp(1.9rem,4vw,2.65rem);letter-spacing:-.045em}
-.admin-hero>p:not(.eyebrow){margin:0;color:#dcebe2;font-size:.95rem}
-.admin-hero>form{margin:0;flex:none}.admin-hero>form .btn{min-width:110px;white-space:nowrap;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.28);color:#fff;box-shadow:none}
-.admin-shortcuts{display:flex;flex-wrap:wrap;gap:.45rem;margin:0 0 1.2rem;padding:.45rem;background:#eef3ec;border:1px solid #e0e8df;border-radius:14px}
-.admin-shortcuts a{display:inline-flex;align-items:center;min-height:37px;padding:.45rem .8rem;border-radius:10px;color:#345244;text-decoration:none;font-size:.84rem;font-weight:750}
-.admin-shortcuts a:hover{background:#fff;color:#123b32}
-.admin-page .card{margin:0 0 1.15rem;padding:clamp(1.1rem,2.5vw,1.65rem);border-radius:20px;box-shadow:0 7px 24px rgba(24,58,45,.055)}
-.admin-page .card h2{margin:0 0 .45rem;font-size:1.22rem}
-.admin-page .card>p.muted,.admin-page .card>p.small{margin:.2rem 0 .9rem}
-.qr-card{display:grid;grid-template-columns:minmax(0,1fr) 190px;align-items:center;gap:.35rem 1.5rem;background:linear-gradient(110deg,#fffefa 0%,#f4f7ef 100%)}
-.qr-card .admin-section-kicker{grid-column:1;font-size:.68rem;font-weight:850;letter-spacing:.14em;color:#a16b3e;margin:0 0 .2rem}
+.admin-page{max-width:1260px;margin-inline:auto}
+.admin-shell{display:flex;align-items:flex-start;gap:1.5rem}
+.admin-sidebar{position:sticky;top:1.15rem;width:248px;flex-shrink:0;background:#fff;border:1px solid var(--line);border-radius:18px;padding:1.05rem;box-shadow:var(--shadow)}
+.sidebar-head{padding-bottom:.85rem;margin-bottom:.75rem;border-bottom:1px solid #edf2ee}
+.sidebar-eyebrow{font-size:.68rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 .2rem}
+.sidebar-user{font-size:.92rem;font-weight:800;color:var(--forest);margin:0 0 .45rem;overflow-wrap:anywhere}
+.mobile-menu-toggle{display:none;width:100%;min-height:44px;margin-bottom:.75rem;padding:.55rem .9rem;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--forest);font-weight:800;cursor:pointer;justify-content:space-between;align-items:center}
+.admin-shortcuts{display:flex;flex-direction:column;flex-wrap:wrap;gap:.28rem;margin:0;padding:0;background:transparent;border:0}
+.admin-shortcuts a{display:flex;align-items:center;justify-content:space-between;gap:.45rem;min-height:40px;padding:.5rem .78rem;border-radius:11px;color:#324d40;text-decoration:none;font-size:.86rem;font-weight:750;transition:background .15s,color .15s}
+.admin-shortcuts a:hover{background:#eff5f1;color:var(--forest)}
+.admin-shortcuts a.is-current{background:var(--forest);color:#fff}
+.admin-shortcuts a.is-current .nav-badge{background:rgba(255,255,255,.2);color:#fff}
+.nav-badge{padding:.08rem .46rem;border-radius:999px;background:#edf3ef;color:#355645;font-size:.72rem;font-weight:800}
+.sidebar-divider{height:1px;background:#edf2ee;margin:.75rem 0}
+.sidebar-foot{display:grid;gap:.45rem}
+.sidebar-foot a{display:flex;align-items:center;justify-content:center;min-height:38px;padding:.45rem .75rem;border:1px solid var(--line);border-radius:10px;background:#f8faf8;color:var(--forest);text-decoration:none;font-size:.82rem;font-weight:750}
+.sidebar-foot a:hover{background:#edf4ef}
+.sidebar-foot form{margin:0}
+.sidebar-foot .btn{width:100%;min-height:38px;padding:.42rem .75rem;font-size:.82rem}
+.admin-main{flex:1 1 auto;min-width:0}
+.admin-shell.is-tabbed .admin-view{display:none}
+.admin-shell.is-tabbed .admin-view.is-active{display:block}
+.admin-hero{display:flex;align-items:center;justify-content:space-between;gap:1.2rem;max-width:none;margin:0 0 1.1rem;padding:1.25rem 1.45rem;border-radius:18px;background:#fff;border:1px solid var(--line);box-shadow:var(--shadow);color:var(--ink)}
+.admin-hero .eyebrow{color:var(--forest-2)}
+.admin-hero h1{margin:.2rem 0 .25rem;color:var(--forest);font-size:clamp(1.45rem,2.6vw,1.95rem);letter-spacing:-.03em;max-width:none}
+.admin-hero>div p:not(.eyebrow){margin:0;color:var(--muted);font-size:.88rem}
+.hero-actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;flex:none}
+.hero-actions .btn{min-height:40px;padding:.5rem .9rem;font-size:.84rem;white-space:nowrap}
+.admin-page .card{margin:0 0 1.1rem;padding:clamp(1.05rem,2.3vw,1.5rem);border-radius:18px;box-shadow:var(--shadow)}
+.admin-page .card h2{margin:0 0 .4rem;font-size:1.18rem}
+.admin-page .card>p.muted,.admin-page .card>p.small{margin:.15rem 0 .85rem}
+.qr-card{display:grid;grid-template-columns:minmax(0,1fr) 190px;align-items:center;gap:.35rem 1.5rem;background:#fff}
+.qr-card .admin-section-kicker{grid-column:1;font-size:.68rem;font-weight:850;letter-spacing:.12em;color:var(--muted);margin:0 0 .15rem}
 .qr-card h2,.qr-card>p:not(.small){grid-column:1}
-.qr-card>div[style*="text-align:center"]{grid-column:2;grid-row:1/5;padding:.65rem!important;margin:0;background:#fff;border:1px solid #e2e9df;border-radius:17px}
+.qr-card>div[style*="text-align:center"]{grid-column:2;grid-row:1/5;padding:.65rem!important;margin:0;background:#fff;border:1px solid var(--line);border-radius:14px}
 .qr-card img{display:block;width:min(100%,190px)!important;margin:auto;background:#fff;padding:8px;border:0!important;border-radius:10px!important;box-shadow:none!important}
 .qr-card>div p{margin:.55rem 0 0}.qr-card>div .btn{width:100%;min-height:40px;padding:.55rem .65rem;font-size:.82rem}
 .qr-card .small{grid-column:1;margin:.2rem 0 0}
-.qr-flyer-link{display:inline-flex;align-items:center;justify-content:center;min-height:40px;margin-inline-start:.45rem;padding:.55rem .85rem;border:1px solid #c9ded0;border-radius:11px;background:#edf5ef;color:#214c39;text-decoration:none;font-size:.82rem;font-weight:800}
-.qr-flyer-link:hover{background:#e1eee4}
-.survey-status-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.75rem;padding:.95rem 1.05rem;border:1px solid #d9e5da;border-radius:15px;background:#f5f9f4;margin-bottom:1rem}
-.status-pill{display:inline-flex;align-items:center;padding:.24rem .68rem;border-radius:999px;font-size:.76rem;font-weight:850}
+.qr-flyer-link{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:.5rem .9rem;border:1px solid #cbdcd0;border-radius:10px;background:#eef5f0;color:var(--forest);text-decoration:none;font-size:.83rem;font-weight:750}
+.qr-flyer-link:hover{background:#e1eee5}
+.survey-status-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.75rem;padding:.9rem 1rem;border:1px solid var(--line);border-radius:14px;background:#f7faf8;margin-bottom:1rem}
+.status-pill{display:inline-flex;align-items:center;padding:.22rem .66rem;border-radius:999px;font-size:.75rem;font-weight:800}
 .status-pill.is-open{background:#dff3e6;color:#15583a}
 .status-pill.is-scheduled{background:#fef1cf;color:#82500c}
 .status-pill.is-closed{background:#f7e5e1;color:#843627}
 .survey-control-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-top:.85rem}
-.survey-panel{padding:1rem 1.1rem;border:1px solid #e0e9e0;border-radius:16px;background:#fbfcf8}
-.survey-panel h3{margin:0 0 .45rem;font-size:1rem}
-.quick-presets{display:flex;flex-wrap:wrap;gap:.4rem;margin:.65rem 0 .9rem}
+.survey-panel{padding:1rem 1.1rem;border:1px solid var(--line);border-radius:14px;background:#fafbfa}
+.survey-panel h3{margin:0 0 .45rem;font-size:.98rem}
+.quick-presets{display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0 .85rem}
 .quick-presets form{margin:0}
-.quick-presets .btn{min-height:36px;padding:.38rem .75rem;font-size:.8rem}
-.round-banner{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.6rem;padding:.8rem 1rem;border:1px solid #d5e5d8;border-radius:14px;background:#edf6ef;color:#184735;font-size:.86rem;font-weight:750;margin-bottom:1rem}
-.admin-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:.75rem;margin:0 0 1.15rem}
-.admin-stats .card{min-width:0;margin:0;padding:1rem 1.1rem;border-top:3px solid #c4ddc9}
-.admin-stats .card .muted{font-size:.82rem;line-height:1.4}
-.admin-stats .total-stat{background:#123b32;border-color:#e9b968}
+.quick-presets .btn{min-height:36px;padding:.36rem .72rem;font-size:.8rem}
+.round-banner{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.6rem;padding:.75rem 1rem;border:1px solid #cde0d3;border-radius:12px;background:#eef6f0;color:var(--forest);font-size:.86rem;font-weight:750;margin-bottom:1rem}
+.admin-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.8rem;margin:0 0 1.1rem}
+.admin-stats .card{min-width:0;margin:0;padding:1rem 1.1rem;border-top:3px solid #c6dacd}
+.admin-stats .card .muted{font-size:.8rem;line-height:1.4}
+.admin-stats .total-stat{background:var(--forest);border-color:var(--forest)}
 .admin-stats .total-stat .muted,.admin-stats .total-stat .stat{color:#fff}
-.admin-stats .stat{font-size:clamp(1.65rem,3vw,2.15rem);margin-top:.35rem}
-.admin-stats .total-stat .stat{font-size:2.35rem}
-.insights-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-bottom:1.15rem}
-.insight-box{padding:1rem 1.1rem;border:1px solid #e1eae0;border-radius:16px;background:#fbfcf8}
-.insight-box h3{margin:0 0 .65rem;font-size:.98rem}
+.admin-stats .stat{font-size:clamp(1.55rem,2.6vw,2rem);margin-top:.3rem}
+.insights-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-bottom:1.1rem}
+.insight-box{padding:1rem 1.1rem;border:1px solid var(--line);border-radius:14px;background:#fafbfa}
+.insight-box h3{margin:0 0 .65rem;font-size:.96rem}
 .insight-list{list-style:none;margin:0;padding:0;display:grid;gap:.65rem}
 .insight-row{display:grid;gap:.25rem}
-.insight-top{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;font-size:.86rem;font-weight:750;color:#1f3b2d}
-.insight-meta{font-size:.76rem;color:#68786e;font-weight:600}
-.score-bar{height:7px;border-radius:999px;background:#e6ede6;overflow:hidden}
-.score-bar>span{display:block;height:100%;border-radius:999px;background:#246a4e}
-.score-bar.is-low>span{background:#c86e53}
-.reason-pill-text{font-size:.75rem;color:#8a4530;font-weight:650}
-.trend-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.75rem}
-.trend-delta{display:inline-flex;align-items:center;padding:.25rem .6rem;border-radius:999px;font-size:.76rem;font-weight:800;background:#edf4ee;color:#1c5947}
-.trend-delta.is-down{background:#fff0ed;color:#8a3e2e}
-.trend-bars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.45rem;align-items:end;padding:.8rem .6rem .5rem;border:1px solid #e4ece3;border-radius:14px;background:#fbfcf8}
-.trend-col{display:grid;justify-items:center;gap:.25rem;min-width:0}
-.trend-score{font-size:.72rem;font-weight:800;color:#214635}
-.trend-track{width:100%;max-width:34px;height:76px;display:flex;align-items:flex-end;border-radius:9px;background:#e9f0e8;overflow:hidden}
-.trend-fill{width:100%;border-radius:9px 9px 0 0;background:linear-gradient(180deg,#287256,#164839);min-height:2px}
-.trend-label{font-size:.7rem;font-weight:700;color:#5f7166}
-.trend-count{font-size:.66rem;color:#839389}
+.insight-top{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;font-size:.86rem;font-weight:750;color:var(--ink)}
+.insight-meta{font-size:.76rem;color:var(--muted);font-weight:600}
+.score-bar{height:7px;border-radius:999px;background:#e6ede8;overflow:hidden}
+.score-bar>span{display:block;height:100%;border-radius:999px;background:var(--forest-2)}
+.score-bar.is-low>span{background:var(--coral)}
+.reason-pill-text{font-size:.75rem;color:var(--coral);font-weight:650}
+.trend-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.7rem}
+.trend-delta{display:inline-flex;align-items:center;padding:.22rem .6rem;border-radius:999px;font-size:.75rem;font-weight:800;background:#edf4ef;color:var(--forest)}
+.trend-delta.is-down{background:#fbede8;color:var(--coral)}
+.trend-bars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.45rem;align-items:end;padding:.75rem .6rem .5rem;border:1px solid var(--line);border-radius:12px;background:#fafbfa}
+.trend-col{display:grid;justify-items:center;gap:.22rem;min-width:0}
+.trend-score{font-size:.72rem;font-weight:800;color:var(--forest)}
+.trend-track{width:100%;max-width:34px;height:72px;display:flex;align-items:flex-end;border-radius:8px;background:#e9f0eb;overflow:hidden}
+.trend-fill{width:100%;border-radius:8px 8px 0 0;background:var(--forest-2);min-height:2px}
+.trend-label{font-size:.7rem;font-weight:700;color:var(--muted)}
+.trend-count{font-size:.66rem;color:#7f8e85}
 .preset-bar{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0 .75rem}
-.preset-pill{display:inline-flex;align-items:center;min-height:33px;padding:.3rem .72rem;border:1px solid #d2dfd4;border-radius:999px;background:#fff;color:#294c3a;text-decoration:none;font-size:.78rem;font-weight:750}
-.preset-pill:hover,.preset-pill.is-active{background:#123b32;border-color:#123b32;color:#fff}
-.admin-filters{display:flex;flex-wrap:wrap;align-items:end;gap:.65rem;margin:.65rem 0 1rem;padding:.85rem;background:#f5f7f2;border:1px solid #e4ebe2;border-radius:13px}
-.admin-filters label{display:grid;gap:.3rem;min-width:130px;font-size:.8rem;font-weight:750;color:#34513f}
-.admin-filters input,.admin-filters select{min-height:40px;padding:.5rem .65rem;border:1px solid #cbd8ce;border-radius:9px;background:#fff;color:var(--ink);font:inherit}
-.admin-filters .btn{min-height:40px;padding:.55rem .85rem;font-size:.84rem}
-.admin-page .table-wrap{border-radius:13px}
+.preset-pill{display:inline-flex;align-items:center;min-height:33px;padding:.28rem .72rem;border:1px solid #d2ddd4;border-radius:999px;background:#fff;color:#2b4a3b;text-decoration:none;font-size:.78rem;font-weight:750}
+.preset-pill:hover,.preset-pill.is-active{background:var(--forest);border-color:var(--forest);color:#fff}
+.admin-filters{display:flex;flex-wrap:wrap;align-items:end;gap:.65rem;margin:.65rem 0 1rem;padding:.85rem;background:#f7f9f7;border:1px solid var(--line);border-radius:12px}
+.admin-filters label{display:grid;gap:.28rem;min-width:130px;font-size:.8rem;font-weight:750;color:#334e40}
+.admin-filters input,.admin-filters select{min-height:40px;padding:.48rem .65rem;border:1px solid #cdd8cf;border-radius:9px;background:#fff;color:var(--ink);font:inherit}
+.admin-filters .btn{min-height:40px;padding:.5rem .85rem;font-size:.84rem}
+.admin-page .table-wrap{border-radius:12px}
 .admin-page table{font-size:.86rem}
-.admin-page th{padding:.72rem .75rem;font-size:.75rem}
-.admin-page td{padding:.72rem .75rem}
+.admin-page th{padding:.7rem .75rem;font-size:.75rem}
+.admin-page td{padding:.7rem .75rem}
 .recent-dish-cell{min-width:175px;max-width:340px;white-space:normal;overflow-wrap:anywhere}
-.inline-comment{margin-top:.35rem;font-size:.78rem;color:#5c6d63}
-.diet-badge{display:inline-flex;padding:.15rem .5rem;border-radius:999px;font-size:.72rem;font-weight:750;background:#edf4ee;color:#25523d}
+.inline-comment{margin-top:.32rem;font-size:.78rem;color:#5c6d63}
+.diet-badge{display:inline-flex;padding:.14rem .5rem;border-radius:999px;font-size:.72rem;font-weight:750;background:#edf4ef;color:#25523d}
 .diet-badge.is-dairy{background:#eef3fa;color:#284e77}
 .diet-badge.is-parve{background:#f7f2e6;color:#72551f}
-.pager{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.6rem;margin-top:.9rem;font-size:.84rem;color:#53665b}
+.pager{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.6rem;margin-top:.9rem;font-size:.84rem;color:var(--muted)}
 .pager-links{display:flex;gap:.45rem}
-.pager .btn{min-height:36px;padding:.4rem .8rem;font-size:.8rem}
-.catalog-details{margin-top:1rem;border:1px solid #dde6dd;border-radius:14px;padding:.75rem .9rem;background:#fbfcf8}
-.catalog-details summary{cursor:pointer;font-weight:800;color:#1b4d3c;font-size:.9rem;list-style:none}
+.pager .btn{min-height:36px;padding:.38rem .8rem;font-size:.8rem}
+.catalog-details{margin-top:1rem;border:1px solid var(--line);border-radius:12px;padding:.75rem .9rem;background:#fafbfa}
+.catalog-details summary{cursor:pointer;font-weight:800;color:var(--forest);font-size:.9rem;list-style:none}
 .catalog-details summary::-webkit-details-marker{display:none}
 .catalog-details[open] summary{margin-bottom:.85rem}
 #user-management h3,#dish-catalog h3,#security h3{margin:.95rem 0 .5rem}
 #user-management form .grid,#dish-catalog form .grid,#security form .grid{gap:.8rem}
-#user-management .field,#dish-catalog .field,#security .field,.survey-panel .field{margin:.75rem 0}
+#user-management .field,#dish-catalog .field,#security .field,.survey-panel .field{margin:.7rem 0}
 #user-management input[type=checkbox],#dish-catalog input[type=checkbox]{width:17px!important;height:17px;vertical-align:middle}
 #user-management td label{display:block;margin:.3rem 0!important;font-size:.84rem}
 #user-management td input[type=password]{min-width:155px}
 .audit-action{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.78rem;color:#2d4a3a;overflow-wrap:anywhere}
-.pin-chips{display:flex;flex-wrap:wrap;gap:.45rem;margin:.85rem 0 1rem}
+.pin-chips{display:flex;flex-wrap:wrap;gap:.42rem;margin:.8rem 0 1rem}
 .pin-chip{position:relative;display:inline-flex;align-items:center;cursor:pointer}
 .pin-chip input{position:absolute;opacity:0;width:1px;height:1px}
-.pin-chip span{display:inline-flex;align-items:center;gap:.35rem;min-height:38px;padding:.35rem .78rem;border:1.5px solid #d5e1d5;border-radius:999px;background:#fff;color:#274636;font-size:.82rem;font-weight:750;transition:all .15s}
-.pin-chip:has(input:checked) span{background:#123b32;border-color:#123b32;color:#fff;box-shadow:0 5px 12px rgba(18,59,50,.16)}
-.pin-chip:has(input:focus-visible) span{outline:3px solid #d5a35b;outline-offset:2px}
-.pin-chip small{padding:.06rem .38rem;border-radius:999px;background:#fef1cf;color:#85510d;font-size:.69rem;font-weight:850}
-.pin-actions{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center}
-.share-bar{display:flex;flex-wrap:wrap;gap:.5rem;margin:.85rem 0 1rem;align-items:center}
-.share-bar .btn{min-height:40px;padding:.5rem .9rem;font-size:.84rem}
+.pin-chip span{display:inline-flex;align-items:center;gap:.35rem;min-height:37px;padding:.34rem .75rem;border:1px solid #d2ddd4;border-radius:999px;background:#fff;color:#274636;font-size:.82rem;font-weight:750;transition:all .14s}
+.pin-chip:has(input:checked) span{background:var(--forest);border-color:var(--forest);color:#fff}
+.pin-chip:has(input:focus-visible) span{outline:3px solid rgba(26,89,70,.35);outline-offset:2px}
+.pin-chip small{padding:.05rem .36rem;border-radius:999px;background:#fef1cf;color:#85510d;font-size:.69rem;font-weight:850}
+.pin-actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.share-bar{display:flex;flex-wrap:wrap;gap:.5rem;margin:.8rem 0 1rem;align-items:center}
+.share-bar .btn{min-height:40px;padding:.48rem .9rem;font-size:.84rem}
 .suggestion-actions{display:flex;flex-wrap:wrap;gap:.4rem}
+
+@media(max-width:900px){
+  .admin-shell{display:block}
+  .mobile-menu-toggle{display:flex}
+  .admin-sidebar{position:static;width:100%;margin-bottom:1rem;padding:.9rem}
+  .admin-shell.is-tabbed .admin-sidebar:not(.is-drawer-open) .sidebar-body{display:none}
+  .admin-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem}
+  .admin-shortcuts a{justify-content:center;text-align:center}
+}
 
 /* One coherent phone layout: all dashboard sections flow in the reading direction. */
 @media(max-width:700px){
   .admin-page{display:block;width:100%;max-width:100%;min-width:0;margin:0}
   .admin-page *{box-sizing:border-box;min-width:0}
-  .admin-page .admin-hero{display:flex;flex-direction:column;align-items:stretch;gap:.7rem;width:100%;max-width:100%;padding:1rem;border-radius:18px}
-  .admin-page .admin-hero h1{font-size:clamp(1.6rem,8vw,2.1rem);max-width:100%;overflow-wrap:anywhere}
-  .admin-page .admin-hero>form,.admin-page .admin-hero>form .btn{width:100%;max-width:100%}
-  .admin-page .admin-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem;width:100%;max-width:100%;padding:.4rem}
+  .admin-page .admin-hero{display:flex;flex-direction:column;align-items:stretch;gap:.7rem;width:100%;max-width:100%;padding:1rem;border-radius:16px}
+  .admin-page .admin-hero h1{font-size:clamp(1.45rem,7vw,1.9rem);max-width:100%;overflow-wrap:anywhere}
+  .admin-page .hero-actions,.admin-page .hero-actions .btn{width:100%;max-width:100%}
+  .admin-page .admin-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem;width:100%;max-width:100%;padding:0}
   .admin-page .admin-shortcuts a{display:flex;justify-content:center;align-items:center;min-width:0;min-height:42px;padding:.4rem;text-align:center;white-space:normal;overflow-wrap:anywhere}
   .admin-page .qr-card{display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem;width:100%;max-width:100%;padding:1rem}
   .admin-page .qr-card>*{grid-column:auto!important;grid-row:auto!important;width:100%;max-width:100%;min-width:0}
@@ -121,7 +148,7 @@
   .admin-page .admin-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;width:100%;max-width:100%}
   .admin-page .admin-stats>.card{width:100%;min-width:0;padding:.75rem}
   .admin-page .admin-stats .total-stat{grid-column:1/-1}
-  .admin-page .admin-stats .stat,.admin-page .admin-stats .total-stat .stat{font-size:clamp(1.45rem,7vw,2rem);overflow-wrap:anywhere}
+  .admin-page .admin-stats .stat,.admin-page .admin-stats .total-stat .stat{font-size:clamp(1.4rem,6.5vw,1.9rem);overflow-wrap:anywhere}
   .admin-page .trend-bars{gap:.25rem;padding:.65rem .35rem .4rem}
   .admin-page .trend-score,.admin-page .trend-label{font-size:.62rem}
   .admin-page .admin-filters{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:.6rem;width:100%;max-width:100%;padding:.75rem}
@@ -131,7 +158,7 @@
   .admin-page table{display:block;width:100%;max-width:100%;min-width:0;border:0;background:transparent;table-layout:auto}
   .admin-page thead{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
   .admin-page tbody{display:grid;grid-template-columns:minmax(0,1fr);gap:.7rem;width:100%;max-width:100%;min-width:0}
-  .admin-page tbody tr{display:grid;grid-template-columns:minmax(0,1fr);width:100%;max-width:100%;min-width:0;overflow:hidden;border:1px solid #dce5dc;border-radius:14px;background:#fffefa;box-shadow:0 4px 14px rgba(24,58,45,.05)}
+  .admin-page tbody tr{display:grid;grid-template-columns:minmax(0,1fr);width:100%;max-width:100%;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:#fff}
   .admin-page tbody td{display:grid;grid-template-columns:minmax(5.5rem,34%) minmax(0,1fr);align-items:start;gap:.45rem;width:100%;max-width:100%;min-width:0;padding:.65rem .7rem;white-space:normal;overflow-wrap:anywhere;word-break:normal;border-bottom:1px solid #edf1eb}
   .admin-page tbody td:before{content:attr(data-label);min-width:0;color:#65756a;font-size:.7rem;font-weight:850;line-height:1.4}
   .admin-page tbody td:last-child{border-bottom:0}
@@ -150,600 +177,647 @@
 }
 </style>{% endblock %}
 {% block content %}
-<div class="admin-page">
-  <section class="hero admin-hero">
-    <p class="eyebrow">{{ t.management }}</p>
-    <h1>{{ t.admin_dashboard }}</h1>
-    <p>{{ t.connected_as }} {{ session.get('admin_username', 'Manager' if not is_hebrew else 'מנהל/ת') }}</p>
-    <form method="post" action="{{ url_for('admin_logout') }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button class="btn secondary" type="submit">{{ t.logout }}</button>
-    </form>
-  </section>
-
-  <nav class="admin-shortcuts" aria-label="Dashboard sections">
-    {% if can_manage_users %}
-    <a href="#survey-control">{{ "זמן ואיפוס סקר" if is_hebrew else "Survey timing & reset" }}</a>
-    {% endif %}
-    {% if can_view_feedback %}
-    <a href="#overview">{{ "סקירה" if is_hebrew else "Overview" }}</a>
-    <a href="#insights">{{ "תובנות ומגמות" if is_hebrew else "Insights" }}</a>
-    <a href="#dish-ratings">{{ "דירוגי מנות" if is_hebrew else "Dish ratings" }}</a>
-    <a href="#recent-feedback">{{ "משובים אחרונים" if is_hebrew else "Recent feedback" }}</a>
-    <a href="#survey-history">{{ "היסטוריית סקרים" if is_hebrew else "Survey history" }}</a>
-    {% endif %}
-    {% if can_manage_users %}
-    <a href="#today-pins">{{ "היום בסקר" if is_hebrew else "Today’s picks" }}</a>
-    <a href="#suggestions">{{ ("הצעות (" ~ pending_suggestions|length ~ ")") if is_hebrew else ("Suggestions (" ~ pending_suggestions|length ~ ")") }}</a>
-    <a href="#dish-catalog">{{ "קטלוג מנות" if is_hebrew else "Dish catalog" }}</a>
-    <a href="#user-management">{{ "משתמשים" if is_hebrew else "Users" }}</a>
-    {% endif %}
-    <a href="#security">{{ "אבטחה וסיסמה" if is_hebrew else "Security" }}</a>
-  </nav>
-
-  {% if can_manage_users and active_round %}
-  <section class="card" id="survey-control">
-    <h2>{{ "ניהול זמן הסקר ואיפוס סבב" if is_hebrew else "Survey time window & reset" }}</h2>
-    <p class="muted small">{{ "הגדירו את זמן פתיחת הסקר — בזמן המוגדר כל אחד יכול להצביע פעם אחת בלבד. איפוס סקר פותח סבב חדש ושומר תמיד את כל היסטוריית הסקרים." if is_hebrew else "Set the survey window — each person can vote strictly once during the configured window. Resetting starts a new round while always preserving full survey history." }}</p>
-
-    <div class="survey-status-bar">
-      <div>
-        <strong>{{ ("סבב פעיל #" ~ active_round.id ~ (" · " ~ active_round.label if active_round.label else "")) if is_hebrew else ("Active round #" ~ active_round.id ~ (" · " ~ active_round.label if active_round.label else "")) }}</strong>
-        <div class="small muted">
-          {{ ("התחלה: " ~ active_round_starts_str) if is_hebrew else ("Starts: " ~ active_round_starts_str) }}
-          ·
-          {% if active_round_ends_str %}
-            {{ ("סיום: " ~ active_round_ends_str) if is_hebrew else ("Ends: " ~ active_round_ends_str) }}
-          {% else %}
-            {{ "ללא זמן סיום (פתוח)" if is_hebrew else "No fixed end time (open)" }}
-          {% endif %}
-          ·
-          {{ (active_round_votes ~ " הצבעות בסבב זה") if is_hebrew else (active_round_votes ~ " votes in this round") }}
-        </div>
-      </div>
-      <div class="pin-actions">
+<div class="admin-page admin-shell" id="admin-shell">
+  <aside class="admin-sidebar" id="admin-sidebar" aria-label="{{ 'תפריט ניהול' if is_hebrew else 'Admin navigation' }}">
+    <button type="button" class="mobile-menu-toggle" id="admin-menu-toggle" aria-expanded="false" aria-controls="admin-sidebar-body">
+      <span>{{ "תפריט ניהול" if is_hebrew else "Admin menu" }}</span>
+      <span aria-hidden="true">☰</span>
+    </button>
+    <div class="sidebar-body" id="admin-sidebar-body">
+      <div class="sidebar-head">
+        <p class="sidebar-eyebrow">{{ t.management }}</p>
+        <p class="sidebar-user">{{ session.get('admin_username', 'Manager' if not is_hebrew else 'מנהל/ת') }}</p>
+        {% if active_round %}
         <span class="status-pill is-{{ active_round_state }}">
-          {% if active_round_state == 'open' %}{{ "פתוח עכשיו" if is_hebrew else "Open now" }}
+          {{ ("סבב #" ~ active_round.id) if is_hebrew else ("Round #" ~ active_round.id) }} ·
+          {% if active_round_state == 'open' %}{{ "פתוח" if is_hebrew else "Open" }}
           {% elif active_round_state == 'scheduled' %}{{ "מתוזמן" if is_hebrew else "Scheduled" }}
           {% else %}{{ "סגור" if is_hebrew else "Closed" }}{% endif %}
         </span>
-        <a class="preset-pill {% if round_filter == active_round.id %}is-active{% endif %}" href="{{ url_for('admin_dashboard', round_id=active_round.id) }}#overview">{{ "נתוני הסבב הנוכחי" if is_hebrew else "Current round only" }}</a>
-        <a class="preset-pill {% if not round_filter %}is-active{% endif %}" href="{{ url_for('admin_dashboard') }}#overview">{{ "כל ההיסטוריה" if is_hebrew else "All history" }}</a>
+        {% endif %}
+      </div>
+
+      <nav class="admin-shortcuts" aria-label="Dashboard sections">
+        {% if can_view_feedback %}
+        <a href="#overview" data-view-link="summary" class="is-current"><span>{{ "סיכום ותוצאות" if is_hebrew else "Summary & results" }}</span><span class="nav-badge num-ltr">{{ total }}</span></a>
+        <a href="#recent-feedback" data-view-link="summary"><span>{{ "משובים והיסטוריה" if is_hebrew else "Feedback & history" }}</span></a>
+        {% endif %}
+        {% if can_manage_users %}
+        <a href="#survey-control" data-view-link="survey"><span>{{ "זמן ואיפוס סקר" if is_hebrew else "Survey timing & reset" }}</span></a>
+        <a href="#dish-catalog" data-view-link="catalog"><span>{{ "קטלוג והצעות" if is_hebrew else "Catalog & suggestions" }}</span>{% if pending_suggestions %}<span class="nav-badge num-ltr">{{ pending_suggestions|length }}</span>{% endif %}</a>
+        {% endif %}
+        {% if can_view_feedback %}
+        <a href="#qr-share" data-view-link="share"><span>{{ "QR ושיתוף" if is_hebrew else "QR & sharing" }}</span></a>
+        {% endif %}
+        <a href="#user-management" data-view-link="settings"><span>{{ "משתמשים ואבטחה" if is_hebrew else "Users & security" }}</span></a>
+      </nav>
+
+      <div class="sidebar-divider"></div>
+      <div class="sidebar-foot">
+        <a href="{{ url_for('feedback') }}">{{ "מעבר למסך ההצבעה" if is_hebrew else "Open voting screen" }}</a>
+        <form method="post" action="{{ url_for('admin_logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn secondary" type="submit">{{ t.logout }}</button>
+        </form>
       </div>
     </div>
+  </aside>
 
-    <div class="survey-control-grid">
-      <div class="survey-panel">
-        <h3>{{ "הגדרת זמן הסקר הנוכחי (שעון ישראל)" if is_hebrew else "Set active survey window (Israel time)" }}</h3>
-        <div class="quick-presets">
-          {% for code, he_txt, en_txt in [('30m','30 דקות מעכשיו','30 min'),('60m','שעה מעכשיו','1 hour'),('120m','שעתיים מעכשיו','2 hours'),('today','עד סוף היום','Until end of day'),('unlimited','ללא הגבלת זמן','No end time')] %}
-          <form method="post" action="{{ url_for('update_survey_schedule') }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input type="hidden" name="preset" value="{{ code }}">
-            <button class="btn secondary" type="submit">{{ he_txt if is_hebrew else en_txt }}</button>
-          </form>
+  <div class="admin-main">
+    <section class="hero admin-hero">
+      <div>
+        <p class="eyebrow">{{ t.management }} · <span class="num-ltr">{{ current_date.strftime('%d/%m/%Y') }}</span></p>
+        <h1>{{ t.admin_dashboard }}</h1>
+        <p>
+          {% if active_round %}
+          {{ ("סבב פעיל #" ~ active_round.id ~ (" · " ~ active_round.label if active_round.label else "")) if is_hebrew else ("Active round #" ~ active_round.id ~ (" · " ~ active_round.label if active_round.label else "")) }} ·
+          <span class="num-ltr">{{ active_round_votes }}</span> {{ "הצבעות בסבב זה" if is_hebrew else "votes in this round" }}
+          {% else %}
+          {{ t.connected_as }} {{ session.get('admin_username', 'Manager' if not is_hebrew else 'מנהל/ת') }}
+          {% endif %}
+        </p>
+      </div>
+      <div class="hero-actions">
+        {% if can_manage_users %}
+        <a class="btn" href="#survey-control" data-view-link="survey">{{ "הגדרת זמן / איפוס סקר" if is_hebrew else "Schedule / Reset survey" }}</a>
+        {% endif %}
+        {% if can_view_feedback %}
+        <a class="btn secondary" href="{{ url_for('admin_export_csv', date_from=date_from or None, date_to=date_to or None, dish_slug=dish_filter or None, round_id=round_filter or None) }}">{{ "ייצוא CSV" if is_hebrew else "Export CSV" }}</a>
+        {% endif %}
+      </div>
+    </section>
+
+    {% if can_view_feedback %}
+    <div class="admin-view is-active" data-view-panel="summary">
+      {% if round_filter %}
+      <div class="round-banner">
+        <span>{{ ("מציג נתונים עבור סבב #" ~ round_filter ~ " בלבד") if is_hebrew else ("Showing data for survey round #" ~ round_filter ~ " only") }}</span>
+        <a class="btn secondary" href="{{ url_for('admin_dashboard') }}#overview">{{ "הצגת כל ההיסטוריה" if is_hebrew else "View all history" }}</a>
+      </div>
+      {% endif %}
+
+      <div class="grid admin-stats" id="overview">
+        <section class="card total-stat"><div class="muted">{{ t.total_feedback }}</div><div class="stat num-ltr">{{ total }}</div></section>
+        <section class="card"><div class="muted">{{ "דירוגי מנות" if is_hebrew else "Dish ratings" }}</div><div class="stat num-ltr">{{ dish_rating_count }}</div></section>
+        <section class="card"><div class="muted">{{ "ממוצע דירוג מנות" if is_hebrew else "Average dish rating" }}</div><div class="stat"><span class="num-ltr">{{ '%.2f'|format(dish_rating_avg) if dish_rating_avg is not none else '—' }} / 5</span></div></section>
+        {% for label,value in averages.items() %}{% if value is not none %}
+        <section class="card"><div class="muted">{{ label }}</div><div class="stat"><span class="num-ltr">{{ '%.2f'|format(value) }} / 5</span></div></section>
+        {% endif %}{% endfor %}
+      </div>
+
+      <section class="card" id="insights">
+        <h2>{{ "תובנות מהירות ומגמות" if is_hebrew else "Actionable insights & trends" }}</h2>
+        <p class="muted small">{{ "סיכום המנות המובילות, המנות שדורשות שיפור, ומגמת הדירוגים ב־7 הימים האחרונים." if is_hebrew else "Top performers, dishes needing attention with reported reasons, and the 7-day rating trend." }}</p>
+        <div class="share-bar">
+          <button type="button" class="btn" id="copy-whatsapp-btn" data-copied-label="{{ 'הועתק ל־WhatsApp' if is_hebrew else 'Copied for WhatsApp' }}">{{ "העתק סיכום ל־WhatsApp" if is_hebrew else "Copy WhatsApp summary" }}</button>
+          {% if whatsapp_url %}<a class="btn secondary" href="{{ whatsapp_url }}" target="_blank" rel="noopener">{{ "שליחה ב־WhatsApp" if is_hebrew else "Share on WhatsApp" }}</a>{% endif %}
+          <a class="btn secondary" href="{{ url_for('admin_printable_report', date_from=date_from or None, date_to=date_to or None, dish_slug=dish_filter or None, round_id=round_filter or None) }}" target="_blank" rel="noopener">{{ "דוח להדפסה / PDF" if is_hebrew else "Printable report" }}</a>
+          <textarea id="whatsapp-summary-text" hidden readonly>{{ whatsapp_summary }}</textarea>
+        </div>
+        <div class="insights-grid">
+          <div class="insight-box">
+            <h3>{{ "מנות מובילות" if is_hebrew else "Top rated dishes" }}</h3>
+            {% if top_dishes %}
+            <ul class="insight-list">
+              {% for item in top_dishes %}
+              <li class="insight-row">
+                <div class="insight-top"><span>{{ item.name }}</span><span class="num-ltr">{{ "%.2f"|format(item.average) }}/5 <span class="insight-meta">({{ item.count }})</span></span></div>
+                <div class="score-bar"><span style="width:{{ item.pct }}%"></span></div>
+              </li>
+              {% endfor %}
+            </ul>
+            {% else %}
+            <p class="muted small">{{ "עדיין אין מספיק דירוגי מנות." if is_hebrew else "Not enough dish ratings yet." }}</p>
+            {% endif %}
+          </div>
+          <div class="insight-box">
+            <h3>{{ "דורש תשומת לב" if is_hebrew else "Needs attention" }}</h3>
+            {% if attention_dishes %}
+            <ul class="insight-list">
+              {% for item in attention_dishes %}
+              <li class="insight-row">
+                <div class="insight-top"><span>{{ item.name }}</span><span class="num-ltr">{{ "%.2f"|format(item.average) }}/5 <span class="insight-meta">({{ item.count }})</span></span></div>
+                <div class="score-bar is-low"><span style="width:{{ item.pct }}%"></span></div>
+                {% if item.top_reasons %}<div class="reason-pill-text">{{ item.top_reasons }}</div>{% endif %}
+              </li>
+              {% endfor %}
+            </ul>
+            {% else %}
+            <p class="muted small">{{ "אין כרגע מנות עם ממוצע נמוך (3.5 ומטה)." if is_hebrew else "No dishes currently below 3.5/5." }}</p>
+            {% endif %}
+          </div>
+        </div>
+        <div class="trend-head">
+          <strong class="small">{{ "מגמת 7 ימים אחרונים (ממוצע יומי)" if is_hebrew else "Last 7 days (daily average)" }}</strong>
+          {% if trend_delta is not none %}
+          <span class="trend-delta {% if trend_delta < 0 %}is-down{% endif %}">
+            <span class="num-ltr">{{ ("%+.2f"|format(trend_delta)) }}</span> {{ "לעומת 7 ימים קודמים" if is_hebrew else "vs prior 7 days" }}
+          </span>
+          {% endif %}
+        </div>
+        <div class="trend-bars" role="img" aria-label="{{ 'Daily dish rating trend for the last 7 days' if not is_hebrew else 'מגמת דירוג מנות ב־7 הימים האחרונים' }}">
+          {% for day in trend_days %}
+          <div class="trend-col">
+            <span class="trend-score num-ltr">{{ "%.1f"|format(day.average) if day.average is not none else "—" }}</span>
+            <div class="trend-track"><div class="trend-fill" style="height:{{ day.pct }}%"></div></div>
+            <span class="trend-label num-ltr">{{ day.label }}</span>
+            <span class="trend-count num-ltr">{{ day.count }}</span>
+          </div>
           {% endfor %}
         </div>
-        <form method="post" action="{{ url_for('update_survey_schedule') }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <div class="field"><label for="survey-label">{{ "שם / כותרת לסקר (אופציונלי)" if is_hebrew else "Survey label (optional)" }}</label><input id="survey-label" name="label" value="{{ active_round.label }}" maxlength="120" placeholder="{{ 'למשל: סקר יום חמישי' if is_hebrew else 'e.g. Thursday survey' }}"></div>
-          <div class="field"><label for="survey-starts">{{ "זמן התחלה" if is_hebrew else "Start time" }}</label><input id="survey-starts" name="starts_at" type="datetime-local" value="{{ active_round_starts_input }}" required></div>
-          <div class="field"><label for="survey-ends">{{ "זמן סיום (השאירו ריק לסקר פתוח)" if is_hebrew else "End time (leave empty for open)" }}</label><input id="survey-ends" name="ends_at" type="datetime-local" value="{{ active_round_ends_input }}"></div>
-          <button class="btn" type="submit">{{ "שמירת זמן הסקר" if is_hebrew else "Save survey schedule" }}</button>
-        </form>
-      </div>
+      </section>
 
-      <div class="survey-panel">
-        <h3>{{ "איפוס סקר (פתיחת סבב חדש)" if is_hebrew else "Reset survey (start a new round)" }}</h3>
-        <p class="small muted">{{ "סוגר את הסבב הנוכחי, שומר את כל הנתונים בהיסטוריה, ופותח סקר חדש מאפס כך שכל תלמיד יוכל להצביע שוב פעם אחת." if is_hebrew else "Closes the current round, preserves all ratings permanently in history, and opens a fresh round so everyone can vote once again." }}</p>
-        <form method="post" action="{{ url_for('reset_survey_round') }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <div class="field"><label for="reset-round-label">{{ "שם לסקר החדש (אופציונלי)" if is_hebrew else "New survey label (optional)" }}</label><input id="reset-round-label" name="label" maxlength="120" placeholder="{{ 'למשל: שבוע חדש' if is_hebrew else 'e.g. New week' }}"></div>
-          <div class="field"><label for="reset-round-duration">{{ "משך זמן הסקר החדש" if is_hebrew else "Duration of new survey" }}</label>
-            <select id="reset-round-duration" name="duration">
-              <option value="unlimited">{{ "פתוח ללא הגבלת זמן" if is_hebrew else "Open (no fixed end)" }}</option>
-              <option value="30m">{{ "30 דקות מעכשיו" if is_hebrew else "30 minutes from now" }}</option>
-              <option value="60m">{{ "שעה מעכשיו" if is_hebrew else "1 hour from now" }}</option>
-              <option value="120m">{{ "שעתיים מעכשיו" if is_hebrew else "2 hours from now" }}</option>
-              <option value="today">{{ "עד סוף היום (23:59)" if is_hebrew else "Until end of today (23:59)" }}</option>
+      <section class="card" id="dish-ratings">
+        <h2>{{ "דירוג מנות" if is_hebrew else "Dish ratings" }}</h2>
+        <p class="muted small">{{ "הדירוגים מוצגים להנהלה בלבד. ניתן למיין לפי ממוצע או לפי כמות מדרגים." if is_hebrew else "Visible to managers only. Sort by average score or total responses." }}</p>
+        <div class="preset-bar">
+          <a class="preset-pill {% if sort_by == 'avg_desc' %}is-active{% endif %}" href="{{ url_for('admin_dashboard', date_from=date_from or None, date_to=date_to or None, dish_slug=dish_filter or None, round_id=round_filter or None, sort='avg_desc') }}#dish-ratings">{{ "ממוצע גבוה" if is_hebrew else "Highest rated" }}</a>
+          <a class="preset-pill {% if sort_by == 'avg_asc' %}is-active{% endif %}" href="{{ url_for('admin_dashboard', date_from=date_from or None, date_to=date_to or None, dish_slug=dish_filter or None, round_id=round_filter or None, sort='avg_asc') }}#dish-ratings">{{ "ממוצע נמוך" if is_hebrew else "Lowest rated" }}</a>
+          <a class="preset-pill {% if sort_by == 'count_desc' %}is-active{% endif %}" href="{{ url_for('admin_dashboard', date_from=date_from or None, date_to=date_to or None, dish_slug=dish_filter or None, round_id=round_filter or None, sort='count_desc') }}#dish-ratings">{{ "הכי הרבה מדרגים" if is_hebrew else "Most rated" }}</a>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>{{ "מנה" if is_hebrew else "Dish" }}</th>
+                <th>{{ "סוג" if is_hebrew else "Type" }}</th>
+                <th>{{ "ממוצע" if is_hebrew else "Average" }}</th>
+                <th>{{ "מדרגים" if is_hebrew else "Responses" }}</th>
+                <th>{{ "סיבות לדירוג נמוך" if is_hebrew else "Reported issues" }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in dish_results %}
+              <tr>
+                <td data-label="{{ 'מנה' if is_hebrew else 'Dish' }}"><strong>{{ item.name }}</strong></td>
+                <td data-label="{{ 'סוג' if is_hebrew else 'Type' }}"><span class="diet-badge {% if item.diet_type == 'dairy' %}is-dairy{% elif item.diet_type == 'parve' %}is-parve{% endif %}">{{ item.diet_label }}</span></td>
+                <td data-label="{{ 'ממוצע' if is_hebrew else 'Average' }}">
+                  <strong class="num-ltr">{{ "%.2f"|format(item.average) }}/5</strong>
+                  <div class="score-bar {% if item.average <= 3.5 %}is-low{% endif %}" style="margin-top:.3rem;max-width:110px"><span style="width:{{ item.pct }}%"></span></div>
+                </td>
+                <td data-label="{{ 'מדרגים' if is_hebrew else 'Responses' }}"><span class="num-ltr">{{ item.count }}</span></td>
+                <td data-label="{{ 'סיבות' if is_hebrew else 'Issues' }}">{{ item.top_reasons or "—" }}</td>
+              </tr>
+              {% else %}
+              <tr><td colspan="5">{{ "עדיין אין דירוגי מנות." if is_hebrew else "No dish ratings yet." }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" id="recent-feedback">
+        <h2>{{ t.latest_feedback }}</h2>
+        <p class="muted small">{{ t.latest_desc }}</p>
+        <div class="preset-bar">
+          <a class="preset-pill {% if date_from == preset_today and date_to == preset_today %}is-active{% endif %}" href="{{ url_for('admin_dashboard', date_from=preset_today, date_to=preset_today, dish_slug=dish_filter or None, round_id=round_filter or None) }}#recent-feedback">{{ "היום" if is_hebrew else "Today" }}</a>
+          <a class="preset-pill {% if date_from == preset_7d and not date_to %}is-active{% endif %}" href="{{ url_for('admin_dashboard', date_from=preset_7d, dish_slug=dish_filter or None, round_id=round_filter or None) }}#recent-feedback">{{ "7 ימים" if is_hebrew else "Last 7 days" }}</a>
+          <a class="preset-pill {% if date_from == preset_30d and not date_to %}is-active{% endif %}" href="{{ url_for('admin_dashboard', date_from=preset_30d, dish_slug=dish_filter or None, round_id=round_filter or None) }}#recent-feedback">{{ "30 ימים" if is_hebrew else "Last 30 days" }}</a>
+          <a class="preset-pill {% if not date_from and not date_to and not dish_filter and not round_filter %}is-active{% endif %}" href="{{ url_for('admin_dashboard') }}#recent-feedback">{{ "כל הזמנים" if is_hebrew else "All time" }}</a>
+          {% if has_legacy_rows or show_legacy %}
+          <a class="preset-pill {% if show_legacy %}is-active{% endif %}" href="{{ url_for('admin_dashboard', date_from=date_from or None, date_to=date_to or None, dish_slug=dish_filter or None, round_id=round_filter or None, show_legacy=('0' if show_legacy else '1')) }}#recent-feedback">{{ ("הסתר עמודות היסטוריות" if show_legacy else "הצג עמודות היסטוריות") if is_hebrew else ("Hide legacy columns" if show_legacy else "Show legacy columns") }}</a>
+          {% endif %}
+        </div>
+        <form class="admin-filters" method="get" action="{{ url_for('admin_dashboard') }}">
+          <label>{{ "מתאריך" if is_hebrew else "From" }}<input type="date" name="date_from" value="{{ date_from }}"></label>
+          <label>{{ "עד תאריך" if is_hebrew else "To" }}<input type="date" name="date_to" value="{{ date_to }}"></label>
+          <label>{{ "מנה" if is_hebrew else "Dish" }}
+            <select name="dish_slug">
+              <option value="">{{ "כל המנות" if is_hebrew else "All dishes" }}</option>
+              {% for slug, label in filter_dish_options %}
+              <option value="{{ slug }}" {% if dish_filter == slug %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
             </select>
-          </div>
-          <button class="btn" type="submit">{{ "איפוס סקר ופתיחת סבב חדש" if is_hebrew else "Reset survey & start new round" }}</button>
+          </label>
+          {% if round_filter %}<input type="hidden" name="round_id" value="{{ round_filter }}">{% endif %}
+          {% if show_legacy %}<input type="hidden" name="show_legacy" value="1">{% endif %}
+          <button class="btn" type="submit">{{ "סינון" if is_hebrew else "Apply filters" }}</button>
+          <a class="btn secondary" href="{{ url_for('admin_dashboard') }}">{{ "ניקוי" if is_hebrew else "Clear" }}</a>
         </form>
-      </div>
-    </div>
-  </section>
-  {% endif %}
-
-  {% if can_view_feedback %}
-  <section class="card qr-card">
-    <div class="admin-section-kicker">{{ "SHARE THE FORM" if not is_hebrew else "שיתוף הטופס" }}</div>
-    <h2>{{ t.qr_title }}</h2>
-    <p>{{ t.qr_desc }}</p>
-    <div style="text-align:center;padding:1rem">
-      <img src="{{ url_for('admin_qr_code') }}" alt="{{ t.qr_alt }}" style="width:min(100%,320px);height:auto;background:white;padding:12px;border:1px solid #dce6e0;border-radius:12px">
-      <p><a class="btn" href="{{ url_for('admin_qr_code') }}" download="yeshiva-dining-feedback-qr.png">{{ t.download_qr }}</a></p>
-    </div>
-    <p class="small muted">{{ t.duplicate_limit }}</p>
-    <div><a class="qr-flyer-link" href="{{ url_for('admin_qr_flyer') }}" target="_blank" rel="noopener">{{ "פתיחת פלייר להדפסה" if is_hebrew else "Open printable flyer" }}</a></div>
-  </section>
-
-  {% if round_filter %}
-  <div class="round-banner">
-    <span>{{ ("מציג נתונים עבור סבב #" ~ round_filter ~ " בלבד") if is_hebrew else ("Showing data for survey round #" ~ round_filter ~ " only") }}</span>
-    <a class="btn secondary" href="{{ url_for('admin_dashboard') }}#overview">{{ "הצגת כל ההיסטוריה" if is_hebrew else "View all history" }}</a>
-  </div>
-  {% endif %}
-
-  <div class="grid admin-stats" id="overview">
-    <section class="card total-stat"><div class="muted">{{ t.total_feedback }}</div><div class="stat">{{ total }}</div></section>
-    <section class="card"><div class="muted">{{ "דירוגי מנות" if is_hebrew else "Dish ratings" }}</div><div class="stat">{{ dish_rating_count }}</div></section>
-    <section class="card"><div class="muted">{{ "ממוצע דירוג מנות" if is_hebrew else "Average dish rating" }}</div><div class="stat">{{ '%.2f'|format(dish_rating_avg) if dish_rating_avg is not none else '—' }} <span class="small">/ 5</span></div></section>
-    {% for label,value in averages.items() %}{% if value is not none %}
-    <section class="card"><div class="muted">{{ label }}</div><div class="stat">{{ '%.2f'|format(value) }} <span class="small">/ 5</span></div></section>
-    {% endif %}{% endfor %}
-  </div>
-
-  <section class="card" id="insights">
-    <h2>{{ "תובנות מהירות ומגמות" if is_hebrew else "Actionable insights & trends" }}</h2>
-    <p class="muted small">{{ "סיכום המנות המובילות, המנות שדורשות שיפור, ומגמת הדירוגים ב־7 הימים האחרונים." if is_hebrew else "Top performers, dishes needing attention with reported reasons, and the 7-day rating trend." }}</p>
-    <div class="share-bar">
-      <button type="button" class="btn" id="copy-whatsapp-btn" data-copied-label="{{ 'הועתק ל־WhatsApp' if is_hebrew else 'Copied for WhatsApp' }}">{{ "העתק סיכום ל־WhatsApp" if is_hebrew else "Copy WhatsApp summary" }}</button>
-      {% if whatsapp_url %}<a class="btn secondary" href="{{ whatsapp_url }}" target="_blank" rel="noopener">{{ "שליחה ב־WhatsApp" if is_hebrew else "Share on WhatsApp" }}</a>{% endif %}
-      <a class="btn secondary" href="{{ url_for('admin_printable_report', date_from=date_from or None, date_to=date_to or None, dish_slug=dish_filter or None, round_id=round_filter or None) }}" target="_blank" rel="noopener">{{ "דוח להדפסה / PDF" if is_hebrew else "Printable report" }}</a>
-      <textarea id="whatsapp-summary-text" hidden readonly>{{ whatsapp_summary }}</textarea>
-    </div>
-    <div class="insights-grid">
-      <div class="insight-box">
-        <h3>{{ "מנות מובילות" if is_hebrew else "Top rated dishes" }}</h3>
-        {% if top_dishes %}
-        <ul class="insight-list">
-          {% for item in top_dishes %}
-          <li class="insight-row">
-            <div class="insight-top"><span>{{ item.name }}</span><span>{{ "%.2f"|format(item.average) }}/5 <span class="insight-meta">({{ item.count }})</span></span></div>
-            <div class="score-bar"><span style="width:{{ item.pct }}%"></span></div>
-          </li>
-          {% endfor %}
-        </ul>
-        {% else %}
-        <p class="muted small">{{ "עדיין אין מספיק דירוגי מנות." if is_hebrew else "Not enough dish ratings yet." }}</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>{{ t.meal_date_col }}</th>
+                <th>{{ "מנות ודירוגים" if is_hebrew else "Dishes & ratings" }}</th>
+                {% if show_legacy %}
+                <th>{{ t.meal_col }}</th>
+                <th>{{ t.quality_col }}</th>
+                <th>{{ t.taste_col }}</th>
+                <th>{{ t.variety_col }}</th>
+                <th>{{ t.cleanliness_col }}</th>
+                <th>{{ "כמות" if is_hebrew else "Portion" }}</th>
+                <th>{{ t.comments_col }}</th>
+                {% endif %}
+                <th>{{ t.submitted_col }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in recent %}
+              <tr>
+                <td data-label="{{ 'תאריך' if is_hebrew else 'Date' }}"><span class="num-ltr">{{ item.meal_date.strftime('%d/%m/%Y') }}</span></td>
+                <td class="recent-dish-cell" data-label="{{ 'מנות' if is_hebrew else 'Dishes' }}">
+                  {{ recent_dishes.get(item.id, "—") }}
+                  {% if not show_legacy and item.comments %}<div class="inline-comment">{{ item.comments }}</div>{% endif %}
+                </td>
+                {% if show_legacy %}
+                <td data-label="{{ 'ארוחה' if is_hebrew else 'Meal' }}">{{ ({'breakfast':t.breakfast,'lunch':t.lunch,'dinner':t.dinner}).get(item.meal_type,item.meal_type) }}</td>
+                <td data-label="{{ 'איכות' if is_hebrew else 'Quality' }}"><span class="num-ltr">{{ (item.food_rating|string + "/5") if item.food_rating is not none else "—" }}</span></td>
+                <td data-label="{{ 'טעם' if is_hebrew else 'Taste' }}"><span class="num-ltr">{{ (item.taste_rating|string + "/5") if item.taste_rating is not none else "—" }}</span></td>
+                <td data-label="{{ 'מגוון' if is_hebrew else 'Variety' }}"><span class="num-ltr">{{ (item.variety_rating|string + "/5") if item.variety_rating is not none else "—" }}</span></td>
+                <td data-label="{{ 'ניקיון' if is_hebrew else 'Cleanliness' }}"><span class="num-ltr">{{ (item.cleanliness_rating|string + "/5") if item.cleanliness_rating is not none else "—" }}</span></td>
+                <td data-label="{{ 'כמות' if is_hebrew else 'Portion' }}"><span class="num-ltr">{{ recent_portions.get(item.id, "—") }}{% if recent_portions.get(item.id) %}/5{% endif %}</span></td>
+                <td data-label="{{ 'הערות' if is_hebrew else 'Comments' }}">{{ item.comments or '—' }}</td>
+                {% endif %}
+                <td data-label="{{ 'נשלח' if is_hebrew else 'Submitted' }}"><span class="num-ltr">{{ recent_times.get(item.id, '—') }}</span></td>
+              </tr>
+              {% else %}
+              <tr><td colspan="{{ 10 if show_legacy else 3 }}">{{ t.no_feedback }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if total_pages > 1 %}
+        <div class="pager">
+          <span>{{ ("עמוד " ~ page ~ " מתוך " ~ total_pages ~ " (" ~ total ~ " משובים)") if is_hebrew else ("Page " ~ page ~ " of " ~ total_pages ~ " (" ~ total ~ " submissions)") }}</span>
+          <div class="pager-links">
+            {% if page > 1 %}<a class="btn secondary" href="{{ url_for('admin_dashboard', date_from=date_from or None, date_to=date_to or None, dish_slug=dish_filter or None, round_id=round_filter or None, sort=sort_by, show_legacy=('1' if show_legacy else None), page=page-1) }}#recent-feedback">{{ "הקודם" if is_hebrew else "Previous" }}</a>{% endif %}
+            {% if page < total_pages %}<a class="btn secondary" href="{{ url_for('admin_dashboard', date_from=date_from or None, date_to=date_to or None, dish_slug=dish_filter or None, round_id=round_filter or None, sort=sort_by, show_legacy=('1' if show_legacy else None), page=page+1) }}#recent-feedback">{{ "הבא" if is_hebrew else "Next" }}</a>{% endif %}
+          </div>
+        </div>
         {% endif %}
-      </div>
-      <div class="insight-box">
-        <h3>{{ "דורש תשומת לב" if is_hebrew else "Needs attention" }}</h3>
-        {% if attention_dishes %}
-        <ul class="insight-list">
-          {% for item in attention_dishes %}
-          <li class="insight-row">
-            <div class="insight-top"><span>{{ item.name }}</span><span>{{ "%.2f"|format(item.average) }}/5 <span class="insight-meta">({{ item.count }})</span></span></div>
-            <div class="score-bar is-low"><span style="width:{{ item.pct }}%"></span></div>
-            {% if item.top_reasons %}<div class="reason-pill-text">{{ item.top_reasons }}</div>{% endif %}
-          </li>
-          {% endfor %}
-        </ul>
-        {% else %}
-        <p class="muted small">{{ "אין כרגע מנות עם ממוצע נמוך (3.5 ומטה)." if is_hebrew else "No dishes currently below 3.5/5." }}</p>
-        {% endif %}
-      </div>
-    </div>
-    <div class="trend-head">
-      <strong class="small">{{ "מגמת 7 ימים אחרונים (ממוצע יומי)" if is_hebrew else "Last 7 days (daily average)" }}</strong>
-      {% if trend_delta is not none %}
-      <span class="trend-delta {% if trend_delta < 0 %}is-down{% endif %}">
-        {{ ("%+.2f"|format(trend_delta)) }} {{ "לעומת 7 ימים קודמים" if is_hebrew else "vs prior 7 days" }}
-      </span>
-      {% endif %}
-    </div>
-    <div class="trend-bars" role="img" aria-label="{{ 'Daily dish rating trend for the last 7 days' if not is_hebrew else 'מגמת דירוג מנות ב־7 הימים האחרונים' }}">
-      {% for day in trend_days %}
-      <div class="trend-col">
-        <span class="trend-score">{{ "%.1f"|format(day.average) if day.average is not none else "—" }}</span>
-        <div class="trend-track"><div class="trend-fill" style="height:{{ day.pct }}%"></div></div>
-        <span class="trend-label">{{ day.label }}</span>
-        <span class="trend-count">{{ day.count }}</span>
-      </div>
-      {% endfor %}
-    </div>
-  </section>
+      </section>
 
-  <section class="card" id="dish-ratings">
-    <h2>{{ "דירוג מנות" if is_hebrew else "Dish ratings" }}</h2>
-    <p class="muted small">{{ "הדירוגים מוצגים להנהלה בלבד. ניתן למיין לפי ממוצע או לפי כמות מדרגים." if is_hebrew else "Visible to managers only. Sort by average score or total responses." }}</p>
-    <div class="preset-bar">
-      <a class="preset-pill {% if sort_by == 'avg_desc' %}is-active{% endif %}" href="{{ url_for('admin_dashboard', date_from=date_from or None, date_to=date_to or None, dish_slug=dish_filter or None, round_id=round_filter or None, sort='avg_desc') }}#dish-ratings">{{ "ממוצע גבוה" if is_hebrew else "Highest rated" }}</a>
-      <a class="preset-pill {% if sort_by == 'avg_asc' %}is-active{% endif %}" href="{{ url_for('admin_dashboard', date_from=date_from or None, date_to=date_to or None, dish_slug=dish_filter or None, round_id=round_filter or None, sort='avg_asc') }}#dish-ratings">{{ "ממוצע נמוך" if is_hebrew else "Lowest rated" }}</a>
-      <a class="preset-pill {% if sort_by == 'count_desc' %}is-active{% endif %}" href="{{ url_for('admin_dashboard', date_from=date_from or None, date_to=date_to or None, dish_slug=dish_filter or None, round_id=round_filter or None, sort='count_desc') }}#dish-ratings">{{ "הכי הרבה מדרגים" if is_hebrew else "Most rated" }}</a>
-    </div>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>{{ "מנה" if is_hebrew else "Dish" }}</th>
-            <th>{{ "סוג" if is_hebrew else "Type" }}</th>
-            <th>{{ "ממוצע" if is_hebrew else "Average" }}</th>
-            <th>{{ "מדרגים" if is_hebrew else "Responses" }}</th>
-            <th>{{ "סיבות לדירוג נמוך" if is_hebrew else "Reported issues" }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for item in dish_results %}
-          <tr>
-            <td data-label="{{ 'מנה' if is_hebrew else 'Dish' }}"><strong>{{ item.name }}</strong></td>
-            <td data-label="{{ 'סוג' if is_hebrew else 'Type' }}"><span class="diet-badge {% if item.diet_type == 'dairy' %}is-dairy{% elif item.diet_type == 'parve' %}is-parve{% endif %}">{{ item.diet_label }}</span></td>
-            <td data-label="{{ 'ממוצע' if is_hebrew else 'Average' }}">
-              <strong>{{ "%.2f"|format(item.average) }}/5</strong>
-              <div class="score-bar {% if item.average <= 3.5 %}is-low{% endif %}" style="margin-top:.3rem;max-width:110px"><span style="width:{{ item.pct }}%"></span></div>
-            </td>
-            <td data-label="{{ 'מדרגים' if is_hebrew else 'Responses' }}">{{ item.count }}</td>
-            <td data-label="{{ 'סיבות' if is_hebrew else 'Issues' }}">{{ item.top_reasons or "—" }}</td>
-          </tr>
-          {% else %}
-          <tr><td colspan="5">{{ "עדיין אין דירוגי מנות." if is_hebrew else "No dish ratings yet." }}</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="card" id="recent-feedback">
-    <h2>{{ t.latest_feedback }}</h2>
-    <p class="muted small">{{ t.latest_desc }}</p>
-    <div class="preset-bar">
-      <a class="preset-pill {% if date_from == preset_today and date_to == preset_today %}is-active{% endif %}" href="{{ url_for('admin_dashboard', date_from=preset_today, date_to=preset_today, dish_slug=dish_filter or None, round_id=round_filter or None) }}#recent-feedback">{{ "היום" if is_hebrew else "Today" }}</a>
-      <a class="preset-pill {% if date_from == preset_7d and not date_to %}is-active{% endif %}" href="{{ url_for('admin_dashboard', date_from=preset_7d, dish_slug=dish_filter or None, round_id=round_filter or None) }}#recent-feedback">{{ "7 ימים" if is_hebrew else "Last 7 days" }}</a>
-      <a class="preset-pill {% if date_from == preset_30d and not date_to %}is-active{% endif %}" href="{{ url_for('admin_dashboard', date_from=preset_30d, dish_slug=dish_filter or None, round_id=round_filter or None) }}#recent-feedback">{{ "30 ימים" if is_hebrew else "Last 30 days" }}</a>
-      <a class="preset-pill {% if not date_from and not date_to and not dish_filter and not round_filter %}is-active{% endif %}" href="{{ url_for('admin_dashboard') }}#recent-feedback">{{ "כל הזמנים" if is_hebrew else "All time" }}</a>
-      {% if has_legacy_rows or show_legacy %}
-      <a class="preset-pill {% if show_legacy %}is-active{% endif %}" href="{{ url_for('admin_dashboard', date_from=date_from or None, date_to=date_to or None, dish_slug=dish_filter or None, round_id=round_filter or None, show_legacy=('0' if show_legacy else '1')) }}#recent-feedback">{{ ("הסתר עמודות היסטוריות" if show_legacy else "הצג עמודות היסטוריות") if is_hebrew else ("Hide legacy columns" if show_legacy else "Show legacy columns") }}</a>
-      {% endif %}
-    </div>
-    <form class="admin-filters" method="get" action="{{ url_for('admin_dashboard') }}">
-      <label>{{ "מתאריך" if is_hebrew else "From" }}<input type="date" name="date_from" value="{{ date_from }}"></label>
-      <label>{{ "עד תאריך" if is_hebrew else "To" }}<input type="date" name="date_to" value="{{ date_to }}"></label>
-      <label>{{ "מנה" if is_hebrew else "Dish" }}
-        <select name="dish_slug">
-          <option value="">{{ "כל המנות" if is_hebrew else "All dishes" }}</option>
-          {% for slug, label in filter_dish_options %}
-          <option value="{{ slug }}" {% if dish_filter == slug %}selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      {% if round_filter %}<input type="hidden" name="round_id" value="{{ round_filter }}">{% endif %}
-      {% if show_legacy %}<input type="hidden" name="show_legacy" value="1">{% endif %}
-      <button class="btn" type="submit">{{ "סינון" if is_hebrew else "Apply filters" }}</button>
-      <a class="btn secondary" href="{{ url_for('admin_dashboard') }}">{{ "ניקוי" if is_hebrew else "Clear" }}</a>
-      <a class="btn secondary" href="{{ url_for('admin_export_csv', date_from=date_from or None, date_to=date_to or None, dish_slug=dish_filter or None, round_id=round_filter or None) }}">{{ "ייצוא CSV" if is_hebrew else "Export CSV" }}</a>
-    </form>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>{{ t.meal_date_col }}</th>
-            <th>{{ "מנות ודירוגים" if is_hebrew else "Dishes & ratings" }}</th>
-            {% if show_legacy %}
-            <th>{{ t.meal_col }}</th>
-            <th>{{ t.quality_col }}</th>
-            <th>{{ t.taste_col }}</th>
-            <th>{{ t.variety_col }}</th>
-            <th>{{ t.cleanliness_col }}</th>
-            <th>{{ "כמות" if is_hebrew else "Portion" }}</th>
-            <th>{{ t.comments_col }}</th>
-            {% endif %}
-            <th>{{ t.submitted_col }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for item in recent %}
-          <tr>
-            <td data-label="{{ 'תאריך' if is_hebrew else 'Date' }}">{{ item.meal_date.strftime('%d/%m/%Y') }}</td>
-            <td class="recent-dish-cell" data-label="{{ 'מנות' if is_hebrew else 'Dishes' }}">
-              {{ recent_dishes.get(item.id, "—") }}
-              {% if not show_legacy and item.comments %}<div class="inline-comment">{{ item.comments }}</div>{% endif %}
-            </td>
-            {% if show_legacy %}
-            <td data-label="{{ 'ארוחה' if is_hebrew else 'Meal' }}">{{ ({'breakfast':t.breakfast,'lunch':t.lunch,'dinner':t.dinner}).get(item.meal_type,item.meal_type) }}</td>
-            <td data-label="{{ 'איכות' if is_hebrew else 'Quality' }}">{{ (item.food_rating|string + "/5") if item.food_rating is not none else "—" }}</td>
-            <td data-label="{{ 'טעם' if is_hebrew else 'Taste' }}">{{ (item.taste_rating|string + "/5") if item.taste_rating is not none else "—" }}</td>
-            <td data-label="{{ 'מגוון' if is_hebrew else 'Variety' }}">{{ (item.variety_rating|string + "/5") if item.variety_rating is not none else "—" }}</td>
-            <td data-label="{{ 'ניקיון' if is_hebrew else 'Cleanliness' }}">{{ (item.cleanliness_rating|string + "/5") if item.cleanliness_rating is not none else "—" }}</td>
-            <td data-label="{{ 'כמות' if is_hebrew else 'Portion' }}">{{ recent_portions.get(item.id, "—") }}{% if recent_portions.get(item.id) %}/5{% endif %}</td>
-            <td data-label="{{ 'הערות' if is_hebrew else 'Comments' }}">{{ item.comments or '—' }}</td>
-            {% endif %}
-            <td data-label="{{ 'נשלח' if is_hebrew else 'Submitted' }}">{{ recent_times.get(item.id, '—') }}</td>
-          </tr>
-          {% else %}
-          <tr><td colspan="{{ 10 if show_legacy else 3 }}">{{ t.no_feedback }}</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% if total_pages > 1 %}
-    <div class="pager">
-      <span>{{ ("עמוד " ~ page ~ " מתוך " ~ total_pages ~ " (" ~ total ~ " משובים)") if is_hebrew else ("Page " ~ page ~ " of " ~ total_pages ~ " (" ~ total ~ " submissions)") }}</span>
-      <div class="pager-links">
-        {% if page > 1 %}<a class="btn secondary" href="{{ url_for('admin_dashboard', date_from=date_from or None, date_to=date_to or None, dish_slug=dish_filter or None, round_id=round_filter or None, sort=sort_by, show_legacy=('1' if show_legacy else None), page=page-1) }}#recent-feedback">{{ "הקודם" if is_hebrew else "Previous" }}</a>{% endif %}
-        {% if page < total_pages %}<a class="btn secondary" href="{{ url_for('admin_dashboard', date_from=date_from or None, date_to=date_to or None, dish_slug=dish_filter or None, round_id=round_filter or None, sort=sort_by, show_legacy=('1' if show_legacy else None), page=page+1) }}#recent-feedback">{{ "הבא" if is_hebrew else "Next" }}</a>{% endif %}
-      </div>
+      <section class="card" id="survey-history">
+        <h2>{{ "היסטוריית סקרים" if is_hebrew else "Survey history" }}</h2>
+        <p class="muted small">{{ "כל הסקרים נשמרים לצמיתות. לחצו על סבב כדי לצפות בנתונים שלו בלבד." if is_hebrew else "Every survey round is permanently preserved. Click any round to view its results." }}</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>{{ "סבב" if is_hebrew else "Round" }}</th>
+                <th>{{ "סטטוס" if is_hebrew else "Status" }}</th>
+                <th>{{ "חלון זמן (ישראל)" if is_hebrew else "Window (Israel)" }}</th>
+                <th>{{ "הצבעות" if is_hebrew else "Votes" }}</th>
+                <th>{{ "ממוצע מנות" if is_hebrew else "Dish avg" }}</th>
+                <th>{{ "צפייה" if is_hebrew else "View" }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in survey_history %}
+              <tr>
+                <td data-label="{{ 'סבב' if is_hebrew else 'Round' }}"><strong class="num-ltr">#{{ r.id }}</strong>{% if r.label %} · {{ r.label }}{% endif %}</td>
+                <td data-label="{{ 'סטטוס' if is_hebrew else 'Status' }}">
+                  <span class="status-pill is-{{ r.state }}">
+                    {% if r.is_active and r.state == 'open' %}{{ "פעיל" if is_hebrew else "Active" }}
+                    {% elif r.is_active and r.state == 'scheduled' %}{{ "מתוזמן" if is_hebrew else "Scheduled" }}
+                    {% else %}{{ "הסתיים" if is_hebrew else "Archived" }}{% endif %}
+                  </span>
+                </td>
+                <td data-label="{{ 'חלון זמן' if is_hebrew else 'Window' }}"><span class="num-ltr">{{ r.starts_str }}{% if r.ends_str %} – {{ r.ends_str }}{% elif r.closed_str %} – {{ r.closed_str }}{% endif %}</span></td>
+                <td data-label="{{ 'הצבעות' if is_hebrew else 'Votes' }}"><span class="num-ltr">{{ r.votes }}</span></td>
+                <td data-label="{{ 'ממוצע' if is_hebrew else 'Average' }}"><span class="num-ltr">{{ ("%.2f/5"|format(r.average)) if r.average is not none else "—" }}</span></td>
+                <td data-label="{{ 'צפייה' if is_hebrew else 'View' }}"><a class="btn secondary" href="{{ url_for('admin_dashboard', round_id=r.id) }}#overview">{{ "צפייה" if is_hebrew else "View" }}</a></td>
+              </tr>
+              {% else %}
+              <tr><td colspan="6">{{ "אין היסטוריית סקרים עדיין." if is_hebrew else "No survey history yet." }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
     {% endif %}
-  </section>
 
-  <section class="card" id="survey-history">
-    <h2>{{ "היסטוריית סקרים" if is_hebrew else "Survey history" }}</h2>
-    <p class="muted small">{{ "כל הסקרים נשמרים לצמיתות. לחצו על סבב כדי לצפות בנתונים שלו בלבד." if is_hebrew else "Every survey round is permanently preserved. Click any round to view its results." }}</p>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>{{ "סבב" if is_hebrew else "Round" }}</th>
-            <th>{{ "סטטוס" if is_hebrew else "Status" }}</th>
-            <th>{{ "חלון זמן (ישראל)" if is_hebrew else "Window (Israel)" }}</th>
-            <th>{{ "הצבעות" if is_hebrew else "Votes" }}</th>
-            <th>{{ "ממוצע מנות" if is_hebrew else "Dish avg" }}</th>
-            <th>{{ "צפייה" if is_hebrew else "View" }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for r in survey_history %}
-          <tr>
-            <td data-label="{{ 'סבב' if is_hebrew else 'Round' }}"><strong>#{{ r.id }}</strong>{% if r.label %} · {{ r.label }}{% endif %}</td>
-            <td data-label="{{ 'סטטוס' if is_hebrew else 'Status' }}">
-              <span class="status-pill is-{{ r.state }}">
-                {% if r.is_active and r.state == 'open' %}{{ "פעיל" if is_hebrew else "Active" }}
-                {% elif r.is_active and r.state == 'scheduled' %}{{ "מתוזמן" if is_hebrew else "Scheduled" }}
-                {% else %}{{ "הסתיים" if is_hebrew else "Archived" }}{% endif %}
-              </span>
-            </td>
-            <td data-label="{{ 'חלון זמן' if is_hebrew else 'Window' }}">
-              {{ r.starts_str }}{% if r.ends_str %} – {{ r.ends_str }}{% elif r.closed_str %} – {{ r.closed_str }}{% endif %}
-            </td>
-            <td data-label="{{ 'הצבעות' if is_hebrew else 'Votes' }}">{{ r.votes }}</td>
-            <td data-label="{{ 'ממוצע' if is_hebrew else 'Average' }}">{{ ("%.2f/5"|format(r.average)) if r.average is not none else "—" }}</td>
-            <td data-label="{{ 'צפייה' if is_hebrew else 'View' }}">
-              <a class="btn secondary" href="{{ url_for('admin_dashboard', round_id=r.id) }}#overview">{{ "צפייה" if is_hebrew else "View" }}</a>
-            </td>
-          </tr>
-          {% else %}
-          <tr><td colspan="6">{{ "אין היסטוריית סקרים עדיין." if is_hebrew else "No survey history yet." }}</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </section>
-  {% endif %}
+    {% if can_manage_users and active_round %}
+    <div class="admin-view" data-view-panel="survey">
+      <section class="card" id="survey-control">
+        <h2>{{ "ניהול זמן הסקר ואיפוס סבב" if is_hebrew else "Survey time window & reset" }}</h2>
+        <p class="muted small">{{ "הגדירו את זמן פתיחת הסקר — בזמן המוגדר כל אחד יכול להצביע פעם אחת בלבד. איפוס סקר פותח סבב חדש ושומר תמיד את כל היסטוריית הסקרים." if is_hebrew else "Set the survey window — each person can vote strictly once during the configured window. Resetting starts a new round while always preserving full survey history." }}</p>
 
-  {% if can_manage_users %}
-  <section class="card" id="today-pins">
-    <h2>{{ "הצמדת מנות לראש הסקר של היום (אופציונלי)" if is_hebrew else "Pin today’s dishes to the top (optional)" }}</h2>
-    <p class="muted small">{{ "בחרו 2–4 מנות שמוגשות היום כדי שיופיעו מיד בראש המסך של התלמידים עם כוכבים פתוחים. ההצמדה מתאפסת אוטומטית בחצות, וגם בלי הצמדה מנות שמדורגות היום עולות אוטומטית." if is_hebrew else "Tap 2–4 dishes served today to spotlight them at the very top of the student survey. Pins reset automatically at midnight, and trending dishes also surface automatically." }}</p>
-    <form method="post" action="{{ url_for('pin_today_dishes') }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <div class="pin-chips">
-        {% for item in pin_dish_options %}
-        <label class="pin-chip">
-          <input type="checkbox" name="pinned_slug" value="{{ item.slug }}" {% if item.pinned %}checked{% endif %}>
-          <span>{{ item.name }}{% if item.today_count > 0 %} <small>{{ item.today_count }}</small>{% endif %}</span>
-        </label>
-        {% endfor %}
-      </div>
-      <div class="pin-actions">
-        <button class="btn" type="submit">{{ ("שמירת מנות להיום (" ~ today_pinned_count ~ " מוצמדות)") if is_hebrew else ("Save today’s picks (" ~ today_pinned_count ~ " pinned)") }}</button>
-      </div>
-    </form>
-  </section>
+        <div class="survey-status-bar">
+          <div>
+            <strong>{{ ("סבב פעיל #" ~ active_round.id ~ (" · " ~ active_round.label if active_round.label else "")) if is_hebrew else ("Active round #" ~ active_round.id ~ (" · " ~ active_round.label if active_round.label else "")) }}</strong>
+            <div class="small muted">
+              {{ "התחלה:" if is_hebrew else "Starts:" }} <span class="num-ltr">{{ active_round_starts_str }}</span>
+              ·
+              {% if active_round_ends_str %}
+                {{ "סיום:" if is_hebrew else "Ends:" }} <span class="num-ltr">{{ active_round_ends_str }}</span>
+              {% else %}
+                {{ "ללא זמן סיום (פתוח)" if is_hebrew else "No fixed end time (open)" }}
+              {% endif %}
+              ·
+              <span class="num-ltr">{{ active_round_votes }}</span> {{ "הצבעות בסבב זה" if is_hebrew else "votes in this round" }}
+            </div>
+          </div>
+          <div class="pin-actions">
+            <span class="status-pill is-{{ active_round_state }}">
+              {% if active_round_state == 'open' %}{{ "פתוח עכשיו" if is_hebrew else "Open now" }}
+              {% elif active_round_state == 'scheduled' %}{{ "מתוזמן" if is_hebrew else "Scheduled" }}
+              {% else %}{{ "סגור" if is_hebrew else "Closed" }}{% endif %}
+            </span>
+            <a class="preset-pill {% if round_filter == active_round.id %}is-active{% endif %}" href="{{ url_for('admin_dashboard', round_id=active_round.id) }}#overview">{{ "נתוני הסבב הנוכחי" if is_hebrew else "Current round only" }}</a>
+            <a class="preset-pill {% if not round_filter %}is-active{% endif %}" href="{{ url_for('admin_dashboard') }}#overview">{{ "כל ההיסטוריה" if is_hebrew else "All history" }}</a>
+          </div>
+        </div>
 
-  <section class="card" id="suggestions">
-    <h2>{{ "הצעות תלמידים למנות חדשות" if is_hebrew else "Student dish suggestions" }}</h2>
-    <p class="muted small">{{ "תלמידים יכולים להציע מנות שחסרות להם בסקר. אפשר לאשר ולהוסיף ישירות לקטלוג או לדחות." if is_hebrew else "Students can suggest missing dishes from the survey. Approve to add straight to the catalog, or dismiss." }}</p>
-    {% if pending_suggestions %}
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>{{ "הצעה (עברית)" if is_hebrew else "Hebrew name" }}</th>
-            <th>{{ "שם באנגלית" if is_hebrew else "English name" }}</th>
-            <th>{{ "סוג" if is_hebrew else "Type" }}</th>
-            <th>{{ "נשלח" if is_hebrew else "Submitted" }}</th>
-            <th>{{ "פעולה" if is_hebrew else "Action" }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for item in pending_suggestions %}
-          <tr>
-            <td data-label="{{ 'עברית' if is_hebrew else 'Hebrew' }}">
-              <form id="approve-sug-{{ item.id }}" method="post" action="{{ url_for('approve_dish_suggestion', suggestion_id=item.id) }}">
+        <div class="survey-control-grid">
+          <div class="survey-panel">
+            <h3>{{ "הגדרת זמן הסקר הנוכחי (שעון ישראל)" if is_hebrew else "Set active survey window (Israel time)" }}</h3>
+            <div class="quick-presets">
+              {% for code, he_txt, en_txt in [('30m','30 דקות מעכשיו','30 min'),('60m','שעה מעכשיו','1 hour'),('120m','שעתיים מעכשיו','2 hours'),('today','עד סוף היום','Until end of day'),('unlimited','ללא הגבלת זמן','No end time')] %}
+              <form method="post" action="{{ url_for('update_survey_schedule') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="preset" value="{{ code }}">
+                <button class="btn secondary" type="submit">{{ he_txt if is_hebrew else en_txt }}</button>
               </form>
-              <input form="approve-sug-{{ item.id }}" name="name_he" value="{{ item.dish_name }}" required maxlength="160">
-            </td>
-            <td data-label="{{ 'אנגלית' if is_hebrew else 'English' }}">
-              <input form="approve-sug-{{ item.id }}" name="name_en" value="{{ item.dish_name }}" required maxlength="160">
-            </td>
-            <td data-label="{{ 'סוג' if is_hebrew else 'Type' }}">
-              <select form="approve-sug-{{ item.id }}" name="diet_type">
+              {% endfor %}
+            </div>
+            <form method="post" action="{{ url_for('update_survey_schedule') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <div class="field"><label for="survey-label">{{ "שם / כותרת לסקר (אופציונלי)" if is_hebrew else "Survey label (optional)" }}</label><input id="survey-label" name="label" value="{{ active_round.label }}" maxlength="120" placeholder="{{ 'למשל: סקר יום חמישי' if is_hebrew else 'e.g. Thursday survey' }}"></div>
+              <div class="field"><label for="survey-starts">{{ "זמן התחלה" if is_hebrew else "Start time" }}</label><input id="survey-starts" name="starts_at" type="datetime-local" value="{{ active_round_starts_input }}" required></div>
+              <div class="field"><label for="survey-ends">{{ "זמן סיום (השאירו ריק לסקר פתוח)" if is_hebrew else "End time (leave empty for open)" }}</label><input id="survey-ends" name="ends_at" type="datetime-local" value="{{ active_round_ends_input }}"></div>
+              <button class="btn" type="submit">{{ "שמירת זמן הסקר" if is_hebrew else "Save survey schedule" }}</button>
+            </form>
+          </div>
+
+          <div class="survey-panel">
+            <h3>{{ "איפוס סקר (פתיחת סבב חדש)" if is_hebrew else "Reset survey (start a new round)" }}</h3>
+            <p class="small muted">{{ "סוגר את הסבב הנוכחי, שומר את כל הנתונים בהיסטוריה, ופותח סקר חדש מאפס כך שכל תלמיד יוכל להצביע שוב פעם אחת." if is_hebrew else "Closes the current round, preserves all ratings permanently in history, and opens a fresh round so everyone can vote once again." }}</p>
+            <form method="post" action="{{ url_for('reset_survey_round') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <div class="field"><label for="reset-round-label">{{ "שם לסקר החדש (אופציונלי)" if is_hebrew else "New survey label (optional)" }}</label><input id="reset-round-label" name="label" maxlength="120" placeholder="{{ 'למשל: שבוע חדש' if is_hebrew else 'e.g. New week' }}"></div>
+              <div class="field"><label for="reset-round-duration">{{ "משך זמן הסקר החדש" if is_hebrew else "Duration of new survey" }}</label>
+                <select id="reset-round-duration" name="duration">
+                  <option value="unlimited">{{ "פתוח ללא הגבלת זמן" if is_hebrew else "Open (no fixed end)" }}</option>
+                  <option value="30m">{{ "30 דקות מעכשיו" if is_hebrew else "30 minutes from now" }}</option>
+                  <option value="60m">{{ "שעה מעכשיו" if is_hebrew else "1 hour from now" }}</option>
+                  <option value="120m">{{ "שעתיים מעכשיו" if is_hebrew else "2 hours from now" }}</option>
+                  <option value="today">{{ "עד סוף היום (23:59)" if is_hebrew else "Until end of today (23:59)" }}</option>
+                </select>
+              </div>
+              <button class="btn" type="submit">{{ "איפוס סקר ופתיחת סבב חדש" if is_hebrew else "Reset survey & start new round" }}</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="today-pins">
+        <h2>{{ "הצמדת מנות לראש הסקר של היום (אופציונלי)" if is_hebrew else "Pin today’s dishes to the top (optional)" }}</h2>
+        <p class="muted small">{{ "בחרו 2–4 מנות שמוגשות היום כדי שיופיעו מיד בראש המסך של התלמידים. ההצמדה מתאפסת אוטומטית בחצות." if is_hebrew else "Tap 2–4 dishes served today to spotlight them at the very top of the student survey. Pins reset automatically at midnight." }}</p>
+        <form method="post" action="{{ url_for('pin_today_dishes') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="pin-chips">
+            {% for item in pin_dish_options %}
+            <label class="pin-chip">
+              <input type="checkbox" name="pinned_slug" value="{{ item.slug }}" {% if item.pinned %}checked{% endif %}>
+              <span>{{ item.name }}{% if item.today_count > 0 %} <small class="num-ltr">{{ item.today_count }}</small>{% endif %}</span>
+            </label>
+            {% endfor %}
+          </div>
+          <div class="pin-actions">
+            <button class="btn" type="submit">{{ ("שמירת מנות להיום (" ~ today_pinned_count ~ " מוצמדות)") if is_hebrew else ("Save today’s picks (" ~ today_pinned_count ~ " pinned)") }}</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div class="admin-view" data-view-panel="catalog">
+      <section class="card" id="suggestions">
+        <h2>{{ "הצעות תלמידים למנות חדשות" if is_hebrew else "Student dish suggestions" }}</h2>
+        <p class="muted small">{{ "תלמידים יכולים להציע מנות שחסרות להם בסקר. אפשר לאשר ולהוסיף ישירות לקטלוג או לדחות." if is_hebrew else "Students can suggest missing dishes from the survey. Approve to add straight to the catalog, or dismiss." }}</p>
+        {% if pending_suggestions %}
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>{{ "הצעה (עברית)" if is_hebrew else "Hebrew name" }}</th>
+                <th>{{ "שם באנגלית" if is_hebrew else "English name" }}</th>
+                <th>{{ "סוג" if is_hebrew else "Type" }}</th>
+                <th>{{ "נשלח" if is_hebrew else "Submitted" }}</th>
+                <th>{{ "פעולה" if is_hebrew else "Action" }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in pending_suggestions %}
+              <tr>
+                <td data-label="{{ 'עברית' if is_hebrew else 'Hebrew' }}">
+                  <form id="approve-sug-{{ item.id }}" method="post" action="{{ url_for('approve_dish_suggestion', suggestion_id=item.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  </form>
+                  <input form="approve-sug-{{ item.id }}" name="name_he" value="{{ item.dish_name }}" required maxlength="160">
+                </td>
+                <td data-label="{{ 'אנגלית' if is_hebrew else 'English' }}">
+                  <input form="approve-sug-{{ item.id }}" name="name_en" value="{{ item.dish_name }}" required maxlength="160">
+                </td>
+                <td data-label="{{ 'סוג' if is_hebrew else 'Type' }}">
+                  <select form="approve-sug-{{ item.id }}" name="diet_type">
+                    {% for key, labels in diet_types.items() %}
+                    <option value="{{ key }}" {% if item.diet_type == key %}selected{% endif %}>{{ labels[1] if is_hebrew else labels[0] }}</option>
+                    {% endfor %}
+                  </select>
+                </td>
+                <td data-label="{{ 'נשלח' if is_hebrew else 'Submitted' }}"><span class="num-ltr">{{ item.time }}</span></td>
+                <td data-label="{{ 'פעולה' if is_hebrew else 'Action' }}">
+                  <div class="suggestion-actions">
+                    <button form="approve-sug-{{ item.id }}" class="btn" type="submit">{{ "אישור והוספה" if is_hebrew else "Approve" }}</button>
+                    <form method="post" action="{{ url_for('dismiss_dish_suggestion', suggestion_id=item.id) }}">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button class="btn secondary" type="submit">{{ "דחייה" if is_hebrew else "Dismiss" }}</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <p class="muted small">{{ "אין כרגע הצעות ממתינות." if is_hebrew else "No pending dish suggestions right now." }}</p>
+        {% endif %}
+      </section>
+
+      <section class="card" id="dish-catalog">
+        <h2>{{ "ניהול קטלוג מנות" if is_hebrew else "Dish catalog" }}</h2>
+        <p class="muted small">{{ "הוסיפו מנות חדשות, תקנו שמות, או הסתירו מנות זמנית מהסקר בלי למחוק היסטוריית דירוגים." if is_hebrew else "Add new dishes, fix names, or hide dishes from the survey without losing historical ratings." }}</p>
+        <h3>{{ "הוספת מנה חדשה" if is_hebrew else "Add a new dish" }}</h3>
+        <form method="post" action="{{ url_for('create_admin_dish') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="grid">
+            <div class="field"><label for="new-dish-he">{{ "שם המנה בעברית" if is_hebrew else "Hebrew name" }}</label><input id="new-dish-he" name="name_he" required maxlength="160"></div>
+            <div class="field"><label for="new-dish-en">{{ "שם המנה באנגלית" if is_hebrew else "English name" }}</label><input id="new-dish-en" name="name_en" required maxlength="160"></div>
+            <div class="field"><label for="new-dish-diet">{{ "סוג" if is_hebrew else "Diet type" }}</label>
+              <select id="new-dish-diet" name="diet_type">
                 {% for key, labels in diet_types.items() %}
-                <option value="{{ key }}" {% if item.diet_type == key %}selected{% endif %}>{{ labels[1] if is_hebrew else labels[0] }}</option>
+                <option value="{{ key }}">{{ labels[1] if is_hebrew else labels[0] }}</option>
                 {% endfor %}
               </select>
-            </td>
-            <td data-label="{{ 'נשלח' if is_hebrew else 'Submitted' }}">{{ item.time }}</td>
-            <td data-label="{{ 'פעולה' if is_hebrew else 'Action' }}">
-              <div class="suggestion-actions">
-                <button form="approve-sug-{{ item.id }}" class="btn" type="submit">{{ "אישור והוספה" if is_hebrew else "Approve" }}</button>
-                <form method="post" action="{{ url_for('dismiss_dish_suggestion', suggestion_id=item.id) }}">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <button class="btn secondary" type="submit">{{ "דחייה" if is_hebrew else "Dismiss" }}</button>
-                </form>
-              </div>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+            </div>
+          </div>
+          <button class="btn" type="submit">{{ "הוספת מנה" if is_hebrew else "Add dish" }}</button>
+        </form>
+        <details class="catalog-details">
+          <summary>{{ ("עריכת " ~ managed_dishes|length ~ " מנות קיימות") if is_hebrew else ("Edit " ~ managed_dishes|length ~ " existing dishes") }}</summary>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>{{ "עברית" if is_hebrew else "Hebrew" }}</th>
+                  <th>{{ "אנגלית" if is_hebrew else "English" }}</th>
+                  <th>{{ "סוג" if is_hebrew else "Type" }}</th>
+                  <th>{{ "פעילה" if is_hebrew else "Active" }}</th>
+                  <th>{{ "שמירה" if is_hebrew else "Save" }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for dish in managed_dishes %}
+                <tr>
+                  <td data-label="{{ 'עברית' if is_hebrew else 'Hebrew' }}">
+                    <form id="dish-form-{{ dish.id }}" method="post" action="{{ url_for('update_admin_dish', dish_id=dish.id) }}">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    </form>
+                    <input form="dish-form-{{ dish.id }}" name="name_he" value="{{ dish.name_he }}" required maxlength="160">
+                  </td>
+                  <td data-label="{{ 'אנגלית' if is_hebrew else 'English' }}"><input form="dish-form-{{ dish.id }}" name="name_en" value="{{ dish.name_en }}" required maxlength="160"></td>
+                  <td data-label="{{ 'סוג' if is_hebrew else 'Type' }}">
+                    <select form="dish-form-{{ dish.id }}" name="diet_type">
+                      {% for key, labels in diet_types.items() %}
+                      <option value="{{ key }}" {% if dish.diet_type == key %}selected{% endif %}>{{ labels[1] if is_hebrew else labels[0] }}</option>
+                      {% endfor %}
+                    </select>
+                  </td>
+                  <td data-label="{{ 'פעילה' if is_hebrew else 'Active' }}"><label><input form="dish-form-{{ dish.id }}" type="checkbox" name="is_active" {% if dish.is_active %}checked{% endif %}> {{ "בסקר" if is_hebrew else "Shown" }}</label></td>
+                  <td data-label="{{ 'שמירה' if is_hebrew else 'Save' }}"><button form="dish-form-{{ dish.id }}" class="btn secondary" type="submit">{{ "שמירה" if is_hebrew else "Save" }}</button></td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </section>
     </div>
-    {% else %}
-    <p class="muted small">{{ "אין כרגע הצעות ממתינות." if is_hebrew else "No pending dish suggestions right now." }}</p>
     {% endif %}
-  </section>
 
-  <section class="card" id="dish-catalog">
-    <h2>{{ "ניהול קטלוג מנות" if is_hebrew else "Dish catalog" }}</h2>
-    <p class="muted small">{{ "הוסיפו מנות חדשות, תקנו שמות, או הסתירו מנות זמנית מהסקר בלי למחוק היסטוריית דירוגים." if is_hebrew else "Add new dishes, fix names, or hide dishes from the survey without losing historical ratings." }}</p>
-    <h3>{{ "הוספת מנה חדשה" if is_hebrew else "Add a new dish" }}</h3>
-    <form method="post" action="{{ url_for('create_admin_dish') }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <div class="grid">
-        <div class="field"><label for="new-dish-he">{{ "שם המנה בעברית" if is_hebrew else "Hebrew name" }}</label><input id="new-dish-he" name="name_he" required maxlength="160"></div>
-        <div class="field"><label for="new-dish-en">{{ "שם המנה באנגלית" if is_hebrew else "English name" }}</label><input id="new-dish-en" name="name_en" required maxlength="160"></div>
-        <div class="field"><label for="new-dish-diet">{{ "סוג" if is_hebrew else "Diet type" }}</label>
-          <select id="new-dish-diet" name="diet_type">
-            {% for key, labels in diet_types.items() %}
-            <option value="{{ key }}">{{ labels[1] if is_hebrew else labels[0] }}</option>
-            {% endfor %}
-          </select>
+    {% if can_view_feedback %}
+    <div class="admin-view" data-view-panel="share">
+      <section class="card qr-card" id="qr-share">
+        <div class="admin-section-kicker">{{ "SHARE THE FORM" if not is_hebrew else "שיתוף הטופס" }}</div>
+        <h2>{{ t.qr_title }}</h2>
+        <p>{{ t.qr_desc }}</p>
+        <div style="text-align:center;padding:1rem">
+          <img src="{{ url_for('admin_qr_code') }}" alt="{{ t.qr_alt }}" style="width:min(100%,320px);height:auto;background:white;padding:12px;border:1px solid #dce6e0;border-radius:12px">
+          <p><a class="btn" href="{{ url_for('admin_qr_code') }}" download="yeshiva-dining-feedback-qr.png">{{ t.download_qr }}</a></p>
         </div>
-      </div>
-      <button class="btn" type="submit">{{ "הוספת מנה" if is_hebrew else "Add dish" }}</button>
-    </form>
-    <details class="catalog-details">
-      <summary>{{ ("עריכת " ~ managed_dishes|length ~ " מנות קיימות") if is_hebrew else ("Edit " ~ managed_dishes|length ~ " existing dishes") }}</summary>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>{{ "עברית" if is_hebrew else "Hebrew" }}</th>
-              <th>{{ "אנגלית" if is_hebrew else "English" }}</th>
-              <th>{{ "סוג" if is_hebrew else "Type" }}</th>
-              <th>{{ "פעילה" if is_hebrew else "Active" }}</th>
-              <th>{{ "שמירה" if is_hebrew else "Save" }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for dish in managed_dishes %}
-            <tr>
-              <td data-label="{{ 'עברית' if is_hebrew else 'Hebrew' }}">
-                <form id="dish-form-{{ dish.id }}" method="post" action="{{ url_for('update_admin_dish', dish_id=dish.id) }}">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                </form>
-                <input form="dish-form-{{ dish.id }}" name="name_he" value="{{ dish.name_he }}" required maxlength="160">
-              </td>
-              <td data-label="{{ 'אנגלית' if is_hebrew else 'English' }}"><input form="dish-form-{{ dish.id }}" name="name_en" value="{{ dish.name_en }}" required maxlength="160"></td>
-              <td data-label="{{ 'סוג' if is_hebrew else 'Type' }}">
-                <select form="dish-form-{{ dish.id }}" name="diet_type">
-                  {% for key, labels in diet_types.items() %}
-                  <option value="{{ key }}" {% if dish.diet_type == key %}selected{% endif %}>{{ labels[1] if is_hebrew else labels[0] }}</option>
-                  {% endfor %}
-                </select>
-              </td>
-              <td data-label="{{ 'פעילה' if is_hebrew else 'Active' }}"><label><input form="dish-form-{{ dish.id }}" type="checkbox" name="is_active" {% if dish.is_active %}checked{% endif %}> {{ "בסקר" if is_hebrew else "Shown" }}</label></td>
-              <td data-label="{{ 'שמירה' if is_hebrew else 'Save' }}"><button form="dish-form-{{ dish.id }}" class="btn secondary" type="submit">{{ "שמירה" if is_hebrew else "Save" }}</button></td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </details>
-  </section>
-
-  <section class="card" id="user-management">
-    <h2>{{ "ניהול משתמשים והרשאות" if is_hebrew else "User and permission management" }}</h2>
-    <p class="muted">{{ "כל ההגדרות מרוכזות כאן באותו מסך. מנהל-העל הקבוע מוגן משינוי." if is_hebrew else "All settings are available on this screen. The permanent super administrator is protected from changes." }}</p>
-    <h3>{{ "יצירת משתמש חדש" if is_hebrew else "Create a user" }}</h3>
-    <form method="post" action="{{ url_for('admin_users') }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <div class="grid">
-        <div class="field"><label for="new-admin-username">{{ t.username }}</label><input id="new-admin-username" name="username" required minlength="3" maxlength="100" pattern="[A-Za-z0-9_.-]+" autocomplete="off"></div>
-        <div class="field"><label for="new-admin-password">{{ "סיסמה ראשונית (לפחות 12 תווים)" if is_hebrew else "Initial password (at least 12 characters)" }}</label><input id="new-admin-password" name="password" type="password" required minlength="12" autocomplete="new-password"></div>
-      </div>
-      <div class="field"><label><input type="checkbox" name="can_view_feedback" checked style="width:auto"> {{ "צפייה במשובים ובנתוני הדירוג" if is_hebrew else "View feedback and rating statistics" }}</label></div>
-      <div class="field"><label><input type="checkbox" name="can_manage_users" style="width:auto"> {{ "ניהול משתמשים והרשאות" if is_hebrew else "Manage users and permissions" }}</label></div>
-      <button class="btn" type="submit">{{ "יצירת משתמש" if is_hebrew else "Create user" }}</button>
-    </form>
-    <h3 style="margin-top:2rem">{{ "חשבונות קיימים" if is_hebrew else "Existing accounts" }}</h3>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>{{ t.username }}</th><th>{{ "סוג חשבון" if is_hebrew else "Account type" }}</th><th>{{ "הרשאות וסטטוס" if is_hebrew else "Permissions and status" }}</th><th>{{ "סיסמה חדשה (אופציונלי)" if is_hebrew else "New password (optional)" }}</th><th>{{ "שמירה" if is_hebrew else "Save" }}</th></tr></thead>
-        <tbody>
-          {% for user in users %}
-          <tr>
-            <td data-label="{{ 'משתמש' if is_hebrew else 'Username' }}"><strong>{{ user.username }}</strong>{% if user.is_superadmin %}<div class="small muted">{{ "מנהל-על קבוע" if is_hebrew else "Permanent super administrator" }}</div>{% else %}<form id="user-form-{{ user.id }}" method="post" action="{{ url_for('update_admin_user', user_id=user.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"></form>{% endif %}</td>
-            <td data-label="{{ 'סוג חשבון' if is_hebrew else 'Account type' }}">{{ "מנהל-על" if user.is_superadmin and is_hebrew else ("Super administrator" if user.is_superadmin else ("מנהל" if is_hebrew else "Manager")) }}</td>
-            <td data-label="{{ 'הרשאות וסטטוס' if is_hebrew else 'Permissions and status' }}">{% if user.is_superadmin %}<span class="small">{{ "כל ההרשאות פעילות" if is_hebrew else "All permissions enabled" }}</span>{% else %}
-              <label style="display:block;margin:.4rem 0"><input form="user-form-{{ user.id }}" type="checkbox" name="can_view_feedback" {% if user.can_view_feedback %}checked{% endif %} style="width:auto"> {{ "צפייה במשובים" if is_hebrew else "View feedback" }}</label>
-              <label style="display:block;margin:.4rem 0"><input form="user-form-{{ user.id }}" type="checkbox" name="can_manage_users" {% if user.can_manage_users %}checked{% endif %} style="width:auto"> {{ "ניהול משתמשים" if is_hebrew else "Manage users" }}</label>
-              <label style="display:block;margin:.4rem 0"><input form="user-form-{{ user.id }}" type="checkbox" name="is_active" {% if user.is_active %}checked{% endif %} style="width:auto"> {{ "חשבון פעיל" if is_hebrew else "Account active" }}</label>
-            {% endif %}</td>
-            <td data-label="{{ 'סיסמה חדשה' if is_hebrew else 'New password' }}">{% if not user.is_superadmin %}<input form="user-form-{{ user.id }}" type="password" name="new_password" minlength="12" autocomplete="new-password" placeholder="{{ 'ריק = ללא שינוי' if is_hebrew else 'Leave blank to keep' }}">{% else %}—{% endif %}</td>
-            <td data-label="{{ 'שמירה' if is_hebrew else 'Save' }}">{% if not user.is_superadmin %}<button form="user-form-{{ user.id }}" class="btn" type="submit">{{ "עדכון" if is_hebrew else "Update" }}</button>{% else %}—{% endif %}</td>
-          </tr>
-          {% else %}<tr><td colspan="5">{{ "אין משתמשים." if is_hebrew else "No users found." }}</td></tr>{% endfor %}
-        </tbody>
-      </table>
+        <p class="small muted">{{ t.duplicate_limit }}</p>
+        <div><a class="qr-flyer-link" href="{{ url_for('admin_qr_flyer') }}" target="_blank" rel="noopener">{{ "פתיחת פלייר להדפסה" if is_hebrew else "Open printable flyer" }}</a></div>
+      </section>
     </div>
-  </section>
-  {% endif %}
-
-  <section class="card" id="security">
-    <h2>{{ "אבטחה וניהול חשבון" if is_hebrew else "Account security" }}</h2>
-    <h3>{{ "שינוי הסיסמה שלי" if is_hebrew else "Change my password" }}</h3>
-    <form method="post" action="{{ url_for('change_own_password') }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <div class="grid">
-        <div class="field"><label for="own-current-pw">{{ "סיסמה נוכחית" if is_hebrew else "Current password" }}</label><input id="own-current-pw" name="current_password" type="password" required autocomplete="current-password"></div>
-        <div class="field"><label for="own-new-pw">{{ "סיסמה חדשה (12 תווים לפחות)" if is_hebrew else "New password (12+ chars)" }}</label><input id="own-new-pw" name="new_password" type="password" required minlength="12" autocomplete="new-password"></div>
-        <div class="field"><label for="own-confirm-pw">{{ "אימות סיסמה חדשה" if is_hebrew else "Confirm new password" }}</label><input id="own-confirm-pw" name="confirm_password" type="password" required minlength="12" autocomplete="new-password"></div>
-      </div>
-      <button class="btn secondary" type="submit">{{ "עדכון סיסמה" if is_hebrew else "Update password" }}</button>
-    </form>
-
-    {% if is_superadmin %}
-    <h3 style="margin-top:1.8rem">{{ "נעילות התחברות פעילות" if is_hebrew else "Active login lockouts" }}</h3>
-    {% if lockout_rows %}
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>{{ "מזהה" if is_hebrew else "Scope" }}</th><th>{{ "ניסיונות" if is_hebrew else "Attempts" }}</th><th>{{ "נעול עד" if is_hebrew else "Locked until" }}</th><th>{{ "פעולה" if is_hebrew else "Action" }}</th></tr></thead>
-        <tbody>
-          {% for row in lockout_rows %}
-          <tr>
-            <td data-label="{{ 'מזהה' if is_hebrew else 'Scope' }}"><span class="audit-action">{{ row.scope_key }}</span></td>
-            <td data-label="{{ 'ניסיונות' if is_hebrew else 'Attempts' }}">{{ row.failed_count }}</td>
-            <td data-label="{{ 'נעול עד' if is_hebrew else 'Locked until' }}">{{ row.locked_until }}</td>
-            <td data-label="{{ 'פעולה' if is_hebrew else 'Action' }}">
-              <form method="post" action="{{ url_for('unlock_login_attempt', attempt_id=row.id) }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button class="btn secondary" type="submit">{{ "שחרור נעילה" if is_hebrew else "Unlock" }}</button>
-              </form>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% else %}
-    <p class="muted small">{{ "אין נעילות התחברות פעילות כרגע." if is_hebrew else "No active login lockouts." }}</p>
     {% endif %}
 
-    <details class="catalog-details">
-      <summary>{{ ("יומן אבטחה ופעילות (" ~ audit_logs|length ~ " אירועים אחרונים)") if is_hebrew else ("Security & activity audit log (" ~ audit_logs|length ~ " recent events)") }}</summary>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>{{ "זמן (ישראל)" if is_hebrew else "Time (Israel)" }}</th><th>{{ "משתמש" if is_hebrew else "Actor" }}</th><th>{{ "פעולה" if is_hebrew else "Action" }}</th></tr></thead>
-          <tbody>
-            {% for log in audit_logs %}
-            <tr>
-              <td data-label="{{ 'זמן' if is_hebrew else 'Time' }}">{{ log.time }}</td>
-              <td data-label="{{ 'משתמש' if is_hebrew else 'Actor' }}">{{ log.actor }}</td>
-              <td data-label="{{ 'פעולה' if is_hebrew else 'Action' }}"><span class="audit-action">{{ log.action }}</span></td>
-            </tr>
-            {% else %}
-            <tr><td colspan="3">{{ "אין אירועי אבטחה עדיין." if is_hebrew else "No security events recorded yet." }}</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </details>
-    {% endif %}
-  </section>
+    <div class="admin-view {% if not can_view_feedback %}is-active{% endif %}" data-view-panel="settings">
+      {% if can_manage_users %}
+      <section class="card" id="user-management">
+        <h2>{{ "ניהול משתמשים והרשאות" if is_hebrew else "User and permission management" }}</h2>
+        <p class="muted">{{ "כל ההגדרות מרוכזות כאן באותו מסך. מנהל-העל הקבוע מוגן משינוי." if is_hebrew else "All settings are available on this screen. The permanent super administrator is protected from changes." }}</p>
+        <h3>{{ "יצירת משתמש חדש" if is_hebrew else "Create a user" }}</h3>
+        <form method="post" action="{{ url_for('admin_users') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="grid">
+            <div class="field"><label for="new-admin-username">{{ t.username }}</label><input id="new-admin-username" name="username" required minlength="3" maxlength="100" pattern="[A-Za-z0-9_.-]+" autocomplete="off"></div>
+            <div class="field"><label for="new-admin-password">{{ "סיסמה ראשונית (לפחות 12 תווים)" if is_hebrew else "Initial password (at least 12 characters)" }}</label><input id="new-admin-password" name="password" type="password" required minlength="12" autocomplete="new-password"></div>
+          </div>
+          <div class="field"><label><input type="checkbox" name="can_view_feedback" checked style="width:auto"> {{ "צפייה במשובים ובנתוני הדירוג" if is_hebrew else "View feedback and rating statistics" }}</label></div>
+          <div class="field"><label><input type="checkbox" name="can_manage_users" style="width:auto"> {{ "ניהול משתמשים והרשאות" if is_hebrew else "Manage users and permissions" }}</label></div>
+          <button class="btn" type="submit">{{ "יצירת משתמש" if is_hebrew else "Create user" }}</button>
+        </form>
+        <h3 style="margin-top:2rem">{{ "חשבונות קיימים" if is_hebrew else "Existing accounts" }}</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>{{ t.username }}</th><th>{{ "סוג חשבון" if is_hebrew else "Account type" }}</th><th>{{ "הרשאות וסטטוס" if is_hebrew else "Permissions and status" }}</th><th>{{ "סיסמה חדשה (אופציונלי)" if is_hebrew else "New password (optional)" }}</th><th>{{ "שמירה" if is_hebrew else "Save" }}</th></tr></thead>
+            <tbody>
+              {% for user in users %}
+              <tr>
+                <td data-label="{{ 'משתמש' if is_hebrew else 'Username' }}"><strong>{{ user.username }}</strong>{% if user.is_superadmin %}<div class="small muted">{{ "מנהל-על קבוע" if is_hebrew else "Permanent super administrator" }}</div>{% else %}<form id="user-form-{{ user.id }}" method="post" action="{{ url_for('update_admin_user', user_id=user.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"></form>{% endif %}</td>
+                <td data-label="{{ 'סוג חשבון' if is_hebrew else 'Account type' }}">{{ "מנהל-על" if user.is_superadmin and is_hebrew else ("Super administrator" if user.is_superadmin else ("מנהל" if is_hebrew else "Manager")) }}</td>
+                <td data-label="{{ 'הרשאות וסטטוס' if is_hebrew else 'Permissions and status' }}">{% if user.is_superadmin %}<span class="small">{{ "כל ההרשאות פעילות" if is_hebrew else "All permissions enabled" }}</span>{% else %}
+                  <label style="display:block;margin:.4rem 0"><input form="user-form-{{ user.id }}" type="checkbox" name="can_view_feedback" {% if user.can_view_feedback %}checked{% endif %} style="width:auto"> {{ "צפייה במשובים" if is_hebrew else "View feedback" }}</label>
+                  <label style="display:block;margin:.4rem 0"><input form="user-form-{{ user.id }}" type="checkbox" name="can_manage_users" {% if user.can_manage_users %}checked{% endif %} style="width:auto"> {{ "ניהול משתמשים" if is_hebrew else "Manage users" }}</label>
+                  <label style="display:block;margin:.4rem 0"><input form="user-form-{{ user.id }}" type="checkbox" name="is_active" {% if user.is_active %}checked{% endif %} style="width:auto"> {{ "חשבון פעיל" if is_hebrew else "Account active" }}</label>
+                {% endif %}</td>
+                <td data-label="{{ 'סיסמה חדשה' if is_hebrew else 'New password' }}">{% if not user.is_superadmin %}<input form="user-form-{{ user.id }}" type="password" name="new_password" minlength="12" autocomplete="new-password" placeholder="{{ 'ריק = ללא שינוי' if is_hebrew else 'Leave blank to keep' }}">{% else %}—{% endif %}</td>
+                <td data-label="{{ 'שמירה' if is_hebrew else 'Save' }}">{% if not user.is_superadmin %}<button form="user-form-{{ user.id }}" class="btn" type="submit">{{ "עדכון" if is_hebrew else "Update" }}</button>{% else %}—{% endif %}</td>
+              </tr>
+              {% else %}<tr><td colspan="5">{{ "אין משתמשים." if is_hebrew else "No users found." }}</td></tr>{% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      {% endif %}
+
+      <section class="card" id="security">
+        <h2>{{ "אבטחה וניהול חשבון" if is_hebrew else "Account security" }}</h2>
+        <h3>{{ "שינוי הסיסמה שלי" if is_hebrew else "Change my password" }}</h3>
+        <form method="post" action="{{ url_for('change_own_password') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="grid">
+            <div class="field"><label for="own-current-pw">{{ "סיסמה נוכחית" if is_hebrew else "Current password" }}</label><input id="own-current-pw" name="current_password" type="password" required autocomplete="current-password"></div>
+            <div class="field"><label for="own-new-pw">{{ "סיסמה חדשה (12 תווים לפחות)" if is_hebrew else "New password (12+ chars)" }}</label><input id="own-new-pw" name="new_password" type="password" required minlength="12" autocomplete="new-password"></div>
+            <div class="field"><label for="own-confirm-pw">{{ "אימות סיסמה חדשה" if is_hebrew else "Confirm new password" }}</label><input id="own-confirm-pw" name="confirm_password" type="password" required minlength="12" autocomplete="new-password"></div>
+          </div>
+          <button class="btn secondary" type="submit">{{ "עדכון סיסמה" if is_hebrew else "Update password" }}</button>
+        </form>
+
+        {% if is_superadmin %}
+        <h3 style="margin-top:1.8rem">{{ "נעילות התחברות פעילות" if is_hebrew else "Active login lockouts" }}</h3>
+        {% if lockout_rows %}
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>{{ "מזהה" if is_hebrew else "Scope" }}</th><th>{{ "ניסיונות" if is_hebrew else "Attempts" }}</th><th>{{ "נעול עד" if is_hebrew else "Locked until" }}</th><th>{{ "פעולה" if is_hebrew else "Action" }}</th></tr></thead>
+            <tbody>
+              {% for row in lockout_rows %}
+              <tr>
+                <td data-label="{{ 'מזהה' if is_hebrew else 'Scope' }}"><span class="audit-action num-ltr">{{ row.scope_key }}</span></td>
+                <td data-label="{{ 'ניסיונות' if is_hebrew else 'Attempts' }}"><span class="num-ltr">{{ row.failed_count }}</span></td>
+                <td data-label="{{ 'נעול עד' if is_hebrew else 'Locked until' }}"><span class="num-ltr">{{ row.locked_until }}</span></td>
+                <td data-label="{{ 'פעולה' if is_hebrew else 'Action' }}">
+                  <form method="post" action="{{ url_for('unlock_login_attempt', attempt_id=row.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="btn secondary" type="submit">{{ "שחרור נעילה" if is_hebrew else "Unlock" }}</button>
+                  </form>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <p class="muted small">{{ "אין נעילות התחברות פעילות כרגע." if is_hebrew else "No active login lockouts." }}</p>
+        {% endif %}
+
+        <details class="catalog-details">
+          <summary>{{ ("יומן אבטחה ופעילות (" ~ audit_logs|length ~ " אירועים אחרונים)") if is_hebrew else ("Security & activity audit log (" ~ audit_logs|length ~ " recent events)") }}</summary>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>{{ "זמן (ישראל)" if is_hebrew else "Time (Israel)" }}</th><th>{{ "משתמש" if is_hebrew else "Actor" }}</th><th>{{ "פעולה" if is_hebrew else "Action" }}</th></tr></thead>
+              <tbody>
+                {% for log in audit_logs %}
+                <tr>
+                  <td data-label="{{ 'זמן' if is_hebrew else 'Time' }}"><span class="num-ltr">{{ log.time }}</span></td>
+                  <td data-label="{{ 'משתמש' if is_hebrew else 'Actor' }}">{{ log.actor }}</td>
+                  <td data-label="{{ 'פעולה' if is_hebrew else 'Action' }}"><span class="audit-action">{{ log.action }}</span></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="3">{{ "אין אירועי אבטחה עדיין." if is_hebrew else "No security events recorded yet." }}</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </details>
+        {% endif %}
+      </section>
+    </div>
+  </div>
 </div>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='admin-dashboard.js') }}" defer></script>{% endblock %}
