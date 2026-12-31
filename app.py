@@ -9,7 +9,7 @@ import qrcode
 from flask import Flask, Response, abort, flash, make_response, redirect, render_template, request, send_file, session, url_for
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
-from flask_wtf.csrf import CSRFProtect
+from flask_wtf.csrf import CSRFError, CSRFProtect
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -44,7 +44,7 @@ from dining_app.i18n import (
     format_israel_datetime,
     translate,
 )
-from dining_app.migrations import run_schema_migrations
+from dining_app.migrations import run_schema_migrations, verify_required_schema
 from dining_app.models import (
     AdminAudit,
     AdminLoginAttempt,
@@ -165,17 +165,64 @@ def liveness_check():
     return {"status": "alive"}, 200
 
 
+_SCHEMA_READY = False
+
+
+def _bootstrap_database_once():
+    """Run idempotent schema migrations and ensure the bootstrap superadmin exists."""
+    global _SCHEMA_READY
+    if not os.environ.get("DATABASE_URL"):
+        return False
+    run_schema_migrations()
+    if ADMIN_PASSWORD and not AdminUser.query.filter_by(username=ADMIN_USERNAME).first():
+        db.session.add(AdminUser(
+            username=ADMIN_USERNAME or "admin",
+            password_hash=generate_password_hash(ADMIN_PASSWORD),
+            role="superadmin",
+            is_active=True,
+            can_view_feedback=True,
+            can_manage_users=True,
+            created_by="environment-bootstrap",
+        ))
+        db.session.commit()
+        app.logger.info("Bootstrap administrator created from Render environment settings.")
+    verify_required_schema()
+    _SCHEMA_READY = True
+    return True
+
+
+def ensure_schema_ready():
+    """Self-heal schema if startup migration failed (e.g. Neon cold-start or worker contention)."""
+    global _SCHEMA_READY
+    if _SCHEMA_READY or not os.environ.get("DATABASE_URL"):
+        return _SCHEMA_READY
+    try:
+        return _bootstrap_database_once()
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("On-demand schema verification/migration failed.")
+        return False
+
+
+@app.before_request
+def auto_heal_schema_for_db_routes():
+    if not _SCHEMA_READY and os.environ.get("DATABASE_URL") and request.path != "/live" and not request.path.startswith("/static/"):
+        ensure_schema_ready()
+
+
 @app.get("/ready")
 def readiness_check():
-    """Verify the database dependency required to serve feedback and admin pages."""
+    """Verify the database and required schema tables/columns are ready."""
     if not os.environ.get("DATABASE_URL"):
         return {"status": "not_ready", "reason": "DATABASE_URL is not configured"}, 503
     try:
+        ensure_schema_ready()
         db.session.execute(text("SELECT 1"))
+        verify_required_schema()
         return {"status": "ready", "database": "ok"}, 200
     except Exception:
         db.session.rollback()
-        app.logger.exception("Readiness probe failed: database unavailable.")
+        app.logger.exception("Readiness probe failed: database or schema unavailable.")
         return {"status": "not_ready", "database": "unavailable"}, 503
 
 
@@ -1397,6 +1444,16 @@ def admin_qr_flyer():
     )
 
 
+@app.errorhandler(CSRFError)
+def handle_csrf_error(_error):
+    flash(translate(
+        "Your form session expired. Please refresh and submit again.",
+        "פג תוקף אסימון האבטחה של הטופס. רעננו את הדף ונסו שוב.",
+    ), "error")
+    target = request.referrer if request.referrer and urlsplit(request.referrer).netloc == request.host else url_for("index")
+    return redirect(target), 302
+
+
 @app.errorhandler(413)
 def too_large(_error):
     return "Request too large.", 413
@@ -1405,6 +1462,20 @@ def too_large(_error):
 @app.errorhandler(429)
 def rate_limited(_error):
     return render_template("error.html", code=429, message=translate("Too many requests. Please wait and try again.", "נשלחו יותר מדי בקשות. המתינו ונסו שוב.")), 429
+
+
+@app.errorhandler(500)
+def internal_server_error(error):
+    db.session.rollback()
+    app.logger.exception("Unhandled server error on %s: %s", request.path, error)
+    return render_template(
+        "error.html",
+        code=500,
+        message=translate(
+            "Something unexpected happened while loading this page. Please refresh and try again.",
+            "אירעה תקלה זמנית בטעינת הדף. נסו לרענן ולנסות שוב בעוד רגע.",
+        ),
+    ), 500
 
 
 @app.cli.command("init-db")
@@ -1457,20 +1528,8 @@ def clear_feedback_cli():
 if os.environ.get("DATABASE_URL"):
     with app.app_context():
         try:
-            run_schema_migrations()
-            if ADMIN_PASSWORD and not AdminUser.query.filter_by(username=ADMIN_USERNAME).first():
-                db.session.add(AdminUser(
-                    username=ADMIN_USERNAME or "admin",
-                    password_hash=generate_password_hash(ADMIN_PASSWORD),
-                    role="superadmin",
-                    is_active=True,
-                    can_view_feedback=True,
-                    can_manage_users=True,
-                    created_by="environment-bootstrap",
-                ))
-                db.session.commit()
-                app.logger.info("Bootstrap administrator created from Render environment settings.")
+            _bootstrap_database_once()
             app.logger.info("Database schema and migrations are available.")
         except Exception:
             db.session.rollback()
-            app.logger.exception("Database schema bootstrap failed; readiness will report the issue.")
+            app.logger.exception("Database schema bootstrap failed; on-demand self-heal will retry.")

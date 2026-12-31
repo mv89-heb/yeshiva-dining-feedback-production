@@ -230,13 +230,19 @@ def seed_default_dishes():
         db.session.commit()
 
 
-def seed_default_menu_templates():
-    """Seed initial reusable menu templates once when the table is empty."""
-    if MenuTemplate.query.first() is not None:
-        return
+def seed_default_menu_templates(commit=True):
+    """Seed initial reusable menu templates idempotently (safe under concurrent workers)."""
+    existing_names = {row.name for row in MenuTemplate.query.all()}
+    added = False
     for name, slugs, duration in DEFAULT_MENU_TEMPLATES:
-        db.session.add(MenuTemplate(name=name, dish_slugs=slugs, default_duration=duration))
-    db.session.commit()
+        if name not in existing_names:
+            db.session.add(MenuTemplate(name=name, dish_slugs=slugs, default_duration=duration))
+            added = True
+    if added:
+        if commit:
+            db.session.commit()
+        else:
+            db.session.flush()
 
 
 def get_today_dish_activity(today=None):

@@ -519,5 +519,35 @@ class AnonymousSubmissionLimitTests(unittest.TestCase):
             self.assertGreater(len(font.data), 5000)
             self.assertIn("immutable", font.headers.get("Cache-Control", ""))
 
+    def test_legacy_pre_007_database_upgrades_cleanly_for_admin_and_ready(self):
+        from sqlalchemy import text
+        from dining_app.migrations import verify_required_schema
+
+        with app.app_context():
+            # Simulate an existing production database stuck at migration 006 (before 007 columns & menu_templates).
+            db.session.execute(text("DROP TABLE IF EXISTS menu_templates"))
+            db.session.execute(text("DROP TABLE IF EXISTS dishes"))
+            db.session.execute(text("DROP TABLE IF EXISTS survey_rounds"))
+            db.session.execute(text(
+                "CREATE TABLE dishes (id INTEGER PRIMARY KEY, slug VARCHAR(80) NOT NULL UNIQUE, "
+                "name_he VARCHAR(160) NOT NULL, name_en VARCHAR(160) NOT NULL, "
+                "diet_type VARCHAR(20) NOT NULL DEFAULT 'meat', is_active BOOLEAN NOT NULL DEFAULT 1, "
+                "sort_order INTEGER NOT NULL DEFAULT 100, pinned_date DATE NULL, created_at DATETIME NOT NULL)"
+            ))
+            db.session.execute(text(
+                "CREATE TABLE survey_rounds (id INTEGER PRIMARY KEY, label VARCHAR(120) NOT NULL DEFAULT '', "
+                "starts_at DATETIME NOT NULL, ends_at DATETIME NULL, is_active BOOLEAN NOT NULL DEFAULT 1, "
+                "strict_single_vote BOOLEAN NOT NULL DEFAULT 0, created_at DATETIME NOT NULL, closed_at DATETIME NULL)"
+            ))
+            db.session.execute(text("DELETE FROM schema_migrations WHERE version = '007_organizer_and_ux_upgrades'"))
+            db.session.commit()
+
+            run_schema_migrations()
+            verify_required_schema()
+
+        ready = self.client.get("/ready")
+        self.assertEqual(ready.status_code, 200)
+        self.assertEqual(ready.get_json(), {"status": "ready", "database": "ok"})
+
 if __name__ == "__main__":
     unittest.main()

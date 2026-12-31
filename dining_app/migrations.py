@@ -1,23 +1,31 @@
 """Versioned, idempotent additive schema migrations safe for live PostgreSQL and SQLite."""
 from sqlalchemy import inspect, text
 
+from dining_app.catalog import DEFAULT_DISH_TAGS
 from dining_app.models import (
     Dish,
-    MenuTemplate,
     SchemaMigration,
-    SurveyRound,
     db,
     get_active_survey_round,
     seed_default_dishes,
     seed_default_menu_templates,
 )
 
+PG_MIGRATION_LOCK_KEY = 73829104
+
 
 def _column_exists(table_name, column_name):
-    inspector = inspect(db.engine)
+    inspector = inspect(db.session.connection())
     if not inspector.has_table(table_name):
         return False
     return any(col["name"] == column_name for col in inspector.get_columns(table_name))
+
+
+def _ensure_column(table_name, column_name, pg_ddl, sqlite_ddl):
+    if db.engine.dialect.name == "postgresql":
+        db.session.execute(text(f"ALTER TABLE {table_name} ADD COLUMN IF NOT EXISTS {column_name} {pg_ddl}"))
+    elif not _column_exists(table_name, column_name):
+        db.session.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {sqlite_ddl}"))
 
 
 def _mig_001_nullable_legacy_ratings():
@@ -27,11 +35,7 @@ def _mig_001_nullable_legacy_ratings():
 
 
 def _mig_002_dish_rating_reason_tags():
-    if not _column_exists("dish_ratings", "reason_tags"):
-        if db.engine.dialect.name == "postgresql":
-            db.session.execute(text("ALTER TABLE dish_ratings ADD COLUMN IF NOT EXISTS reason_tags VARCHAR(160) NOT NULL DEFAULT ''"))
-        else:
-            db.session.execute(text("ALTER TABLE dish_ratings ADD COLUMN reason_tags VARCHAR(160) NOT NULL DEFAULT ''"))
+    _ensure_column("dish_ratings", "reason_tags", "VARCHAR(160) NOT NULL DEFAULT ''", "VARCHAR(160) NOT NULL DEFAULT ''")
 
 
 def _mig_003_seed_dish_catalog():
@@ -39,11 +43,7 @@ def _mig_003_seed_dish_catalog():
 
 
 def _mig_004_dish_pinned_date():
-    if not _column_exists("dishes", "pinned_date"):
-        if db.engine.dialect.name == "postgresql":
-            db.session.execute(text("ALTER TABLE dishes ADD COLUMN IF NOT EXISTS pinned_date DATE NULL"))
-        else:
-            db.session.execute(text("ALTER TABLE dishes ADD COLUMN pinned_date DATE NULL"))
+    _ensure_column("dishes", "pinned_date", "DATE NULL", "DATE NULL")
 
 
 def _mig_005_dish_suggestions_table():
@@ -52,16 +52,18 @@ def _mig_005_dish_suggestions_table():
 
 
 def _mig_006_survey_rounds():
-    if not _column_exists("feedback", "survey_round_id"):
-        if db.engine.dialect.name == "postgresql":
-            db.session.execute(text("ALTER TABLE feedback ADD COLUMN IF NOT EXISTS survey_round_id INTEGER NULL REFERENCES survey_rounds(id) ON DELETE SET NULL"))
-        else:
-            db.session.execute(text("ALTER TABLE feedback ADD COLUMN survey_round_id INTEGER NULL"))
-    if not _column_exists("anonymous_submissions", "survey_round_id"):
-        if db.engine.dialect.name == "postgresql":
-            db.session.execute(text("ALTER TABLE anonymous_submissions ADD COLUMN IF NOT EXISTS survey_round_id INTEGER NULL REFERENCES survey_rounds(id) ON DELETE SET NULL"))
-        else:
-            db.session.execute(text("ALTER TABLE anonymous_submissions ADD COLUMN survey_round_id INTEGER NULL"))
+    _ensure_column(
+        "feedback",
+        "survey_round_id",
+        "INTEGER NULL REFERENCES survey_rounds(id) ON DELETE SET NULL",
+        "INTEGER NULL",
+    )
+    _ensure_column(
+        "anonymous_submissions",
+        "survey_round_id",
+        "INTEGER NULL REFERENCES survey_rounds(id) ON DELETE SET NULL",
+        "INTEGER NULL",
+    )
 
     if db.engine.dialect.name == "postgresql":
         db.session.execute(text("ALTER TABLE anonymous_submissions DROP CONSTRAINT IF EXISTS uq_anonymous_respondent_meal"))
@@ -83,24 +85,10 @@ def _mig_006_survey_rounds():
 
 
 def _mig_007_organizer_and_ux_upgrades():
-    from dining_app.catalog import DEFAULT_DISH_TAGS
-
-    if not _column_exists("dishes", "tags"):
-        if db.engine.dialect.name == "postgresql":
-            db.session.execute(text("ALTER TABLE dishes ADD COLUMN IF NOT EXISTS tags VARCHAR(160) NOT NULL DEFAULT ''"))
-        else:
-            db.session.execute(text("ALTER TABLE dishes ADD COLUMN tags VARCHAR(160) NOT NULL DEFAULT ''"))
-
-    for col, col_type in (
-        ("pinned_slugs_snapshot", "VARCHAR(1000) NOT NULL DEFAULT ''"),
-        ("expected_participants", "TEXT NOT NULL DEFAULT ''"),
-        ("responded_participants", "TEXT NOT NULL DEFAULT ''"),
-    ):
-        if not _column_exists("survey_rounds", col):
-            if db.engine.dialect.name == "postgresql":
-                db.session.execute(text(f"ALTER TABLE survey_rounds ADD COLUMN IF NOT EXISTS {col} {col_type}"))
-            else:
-                db.session.execute(text(f"ALTER TABLE survey_rounds ADD COLUMN {col} {col_type}"))
+    _ensure_column("dishes", "tags", "VARCHAR(160) NOT NULL DEFAULT ''", "VARCHAR(160) NOT NULL DEFAULT ''")
+    _ensure_column("survey_rounds", "pinned_slugs_snapshot", "VARCHAR(1000) NOT NULL DEFAULT ''", "VARCHAR(1000) NOT NULL DEFAULT ''")
+    _ensure_column("survey_rounds", "expected_participants", "TEXT NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column("survey_rounds", "responded_participants", "TEXT NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")
 
     # Populate helpful default tags (vegetarian / gluten_free) on seeded dishes that have none yet.
     for dish in Dish.query.filter_by(tags="").all():
@@ -108,7 +96,30 @@ def _mig_007_organizer_and_ux_upgrades():
         if default_tag:
             dish.tags = default_tag
 
-    seed_default_menu_templates()
+    seed_default_menu_templates(commit=False)
+
+
+def _ensure_latest_schema_columns():
+    """Safety net ensuring all required additive columns exist even after interrupted deploys."""
+    _ensure_column("dish_ratings", "reason_tags", "VARCHAR(160) NOT NULL DEFAULT ''", "VARCHAR(160) NOT NULL DEFAULT ''")
+    _ensure_column("dishes", "pinned_date", "DATE NULL", "DATE NULL")
+    _ensure_column("dishes", "tags", "VARCHAR(160) NOT NULL DEFAULT ''", "VARCHAR(160) NOT NULL DEFAULT ''")
+    _ensure_column(
+        "feedback",
+        "survey_round_id",
+        "INTEGER NULL REFERENCES survey_rounds(id) ON DELETE SET NULL",
+        "INTEGER NULL",
+    )
+    _ensure_column(
+        "anonymous_submissions",
+        "survey_round_id",
+        "INTEGER NULL REFERENCES survey_rounds(id) ON DELETE SET NULL",
+        "INTEGER NULL",
+    )
+    _ensure_column("survey_rounds", "pinned_slugs_snapshot", "VARCHAR(1000) NOT NULL DEFAULT ''", "VARCHAR(1000) NOT NULL DEFAULT ''")
+    _ensure_column("survey_rounds", "expected_participants", "TEXT NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column("survey_rounds", "responded_participants", "TEXT NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")
+    db.session.commit()
 
 
 MIGRATIONS = [
@@ -122,16 +133,44 @@ MIGRATIONS = [
 ]
 
 
+def verify_required_schema():
+    """Verify every table and column required by admin and student views is queryable."""
+    checks = (
+        "SELECT id, slug, tags, pinned_date FROM dishes LIMIT 1",
+        "SELECT id, pinned_slugs_snapshot, expected_participants, responded_participants FROM survey_rounds LIMIT 1",
+        "SELECT id, name, dish_slugs FROM menu_templates LIMIT 1",
+        "SELECT id, survey_round_id FROM feedback LIMIT 1",
+        "SELECT id, reason_tags FROM dish_ratings LIMIT 1",
+        "SELECT id, username FROM admin_users LIMIT 1",
+    )
+    for sql in checks:
+        db.session.execute(text(sql))
+
+
 def run_schema_migrations():
-    """Create missing tables and apply any unapplied additive migrations."""
-    db.create_all()
-    applied = {row.version for row in SchemaMigration.query.all()}
-    for version, fn in MIGRATIONS:
-        if version in applied:
-            continue
-        fn()
-        db.session.add(SchemaMigration(version=version))
-        db.session.commit()
-    # Always verify catalog typo fixes and ensure dishes/templates exist on fresh test DBs.
-    seed_default_dishes()
-    seed_default_menu_templates()
+    """Create missing tables and apply any unapplied additive migrations safely across workers."""
+    is_pg = db.engine.dialect.name == "postgresql"
+    lock_acquired = False
+    try:
+        if is_pg:
+            db.session.execute(text("SELECT pg_advisory_lock(:key)"), {"key": PG_MIGRATION_LOCK_KEY})
+            lock_acquired = True
+        db.create_all()
+        _ensure_latest_schema_columns()
+        applied = {row.version for row in SchemaMigration.query.all()}
+        for version, fn in MIGRATIONS:
+            if version in applied:
+                continue
+            fn()
+            if db.session.get(SchemaMigration, version) is None:
+                db.session.add(SchemaMigration(version=version))
+            db.session.commit()
+        seed_default_dishes()
+        seed_default_menu_templates()
+    finally:
+        if lock_acquired:
+            try:
+                db.session.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": PG_MIGRATION_LOCK_KEY})
+                db.session.commit()
+            except Exception:
+                db.session.rollback()

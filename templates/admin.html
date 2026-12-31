@@ -625,7 +625,7 @@
             </div>
             <form method="post" action="{{ url_for('update_survey_schedule') }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <div class="field"><label for="survey-label">{{ "שם / כותרת לסקר (אופציונלי)" if is_hebrew else "Survey label (optional)" }}</label><input id="survey-label" name="label" value="{{ active_round.label }}" maxlength="120" placeholder="{{ 'למשל: סקר יום חמישי' if is_hebrew else 'e.g. Thursday survey' }}"></div>
+              <div class="field"><label for="survey-label">{{ "שם / כותרת לסקר (אופציונלי)" if is_hebrew else "Survey label (optional)" }}</label><input id="survey-label" name="label" value="{{ active_round.label or '' }}" maxlength="120" placeholder="{{ 'למשל: סקר יום חמישי' if is_hebrew else 'e.g. Thursday survey' }}"></div>
               <div class="field"><label for="survey-starts">{{ "זמן התחלה" if is_hebrew else "Start time" }}</label><input id="survey-starts" name="starts_at" type="datetime-local" value="{{ active_round_starts_input }}" required></div>
               <div class="field"><label for="survey-ends">{{ "זמן סיום (השאירו ריק לסקר פתוח)" if is_hebrew else "End time (leave empty for open)" }}</label><input id="survey-ends" name="ends_at" type="datetime-local" value="{{ active_round_ends_input }}"></div>
               <button class="btn" type="submit">{{ "שמירת זמן הסקר" if is_hebrew else "Save survey schedule" }}</button>
@@ -697,7 +697,7 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="field">
               <label for="expected-participants-input">{{ "שמות המשתתפים (שם אחד בכל שורה או מופרד בפסיקים)" if is_hebrew else "Participant names (one per line or comma-separated)" }}</label>
-              <textarea id="expected-participants-input" name="expected_participants" rows="4" placeholder="{{ 'למשל:\nיוסי כהן\nדוד לוי\nאברהם ישראלי' if is_hebrew else 'e.g.\nYossi Cohen\nDavid Levi' }}">{{ active_round.expected_participants }}</textarea>
+              <textarea id="expected-participants-input" name="expected_participants" rows="4" placeholder="{{ 'למשל:\nיוסי כהן\nדוד לוי\nאברהם ישראלי' if is_hebrew else 'e.g.\nYossi Cohen\nDavid Levi' }}">{{ active_round.expected_participants or '' }}</textarea>
             </div>
             <button class="btn secondary" type="submit">{{ "שמירת רשימת משתתפים" if is_hebrew else "Save participant list" }}</button>
           </form>
